@@ -7,6 +7,8 @@ const highscoreController = require('./highscoreController');
  * (In-Memory wie die Login-Bremse in authController).
  */
 const BALANCE_PIN = String(process.env.PUBLIC_BALANCE_PIN || '666');
+// Anzahl der Buchungen (Einkäufe, Aufladungen, Stornos zusammen), die die öffentliche Kontostand-Abfrage zeigt
+const HISTORY_LIMIT = 50;
 const MAX_PIN_FAILS = 10;
 const PIN_WINDOW_MS = 15 * 60 * 1000;
 const pinFails = new Map();
@@ -110,11 +112,9 @@ class PublicController {
                     id: true,
                     name: true,
                     balance: true,
-                    // REFUND-Zeilen (Gegenbuchung eines Stornos) nicht als eigene Zeile: der stornierte
-                    // Einkauf steht mit Betrag 0 und cancelled: true da, damit ist die Liste saldoneutral
+                    // alle Buchungsarten, auch die REFUND-Gegenbuchung eines Stornos
                     transactions: {
-                        where: { type: 'SALE' },
-                        take: 5,
+                        take: HISTORY_LIMIT,
                         orderBy: { createdAt: 'desc' },
                         include: {
                             items: {
@@ -123,7 +123,7 @@ class PublicController {
                         }
                     },
                     accountTopUps: {
-                        take: 5,
+                        take: HISTORY_LIMIT,
                         orderBy: { createdAt: 'desc' }
                     }
                 }
@@ -135,16 +135,19 @@ class PublicController {
             }
 
             // Historie wie customerService.getHistory, vereinfacht. amount = Wirkung auf das Guthaben:
-            // bar/Karte bezahlte Einkäufe 0 (paymentMethod sagt, wie bezahlt wurde), stornierte 0.
+            // bar/Karte bezahlte Einkäufe 0 (paymentMethod sagt, wie bezahlt wurde). Ein stornierter
+            // Einkauf behält seinen Betrag (cancelled: true), die REFUND-Zeile bucht ihn positiv zurück,
+            // so ergibt die Liste zusammen den richtigen Saldo.
             const history = [
                 ...customer.transactions.map(t => ({
                     type: 'PURCHASE',
                     txType: t.type,
                     date: t.createdAt,
-                    amount: t.cancelled || t.paymentMethod !== 'ACCOUNT' ? 0 : -Number(t.totalAmount),
+                    amount: t.paymentMethod !== 'ACCOUNT' ? 0 : -Number(t.totalAmount),
                     paymentMethod: t.paymentMethod,
-                    items: t.items.map(i => `${Number(i.quantity)}x ${i.article.name}`).join(', '),
-                    cancelled: t.cancelled
+                    items: t.items.map(i => `${Math.abs(Number(i.quantity))}x ${i.article.name}`).join(', '),
+                    cancelled: t.cancelled,
+                    isRefund: t.type === 'REFUND'
                 })),
                 ...customer.accountTopUps.map(t => ({
                     type: 'TOPUP',
@@ -152,7 +155,7 @@ class PublicController {
                     amount: Number(t.amount),
                     method: t.method
                 }))
-            ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 10);
+            ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, HISTORY_LIMIT);
 
             res.json({
                 name: customer.name,

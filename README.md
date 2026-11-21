@@ -55,7 +55,7 @@ Stand der Beschreibung: Oktober 2026. Technische Details für Entwickler stehen 
 | `/public/highscore` | Clubscore für den Fernseher |
 | `/public/ads` | Werbung/Folien für den Bildschirm |
 | `/screen/1`, `/screen/2`, … | Fester Platz je Monitor; zeigt, was unter Bildschirme zugeordnet ist |
-| `/check-balance` | Mitglieder sehen ihr Guthaben und die letzten Buchungen – mit Name **und dem gemeinsamen PIN** (aushängen an der Theke) |
+| `/check-balance` | Mitglieder sehen ihr Guthaben und die letzten 50 Buchungen (Einkäufe, Aufladungen und Stornos) – mit Name **und dem gemeinsamen PIN** (aushängen an der Theke) |
 
 ## Rollen
 

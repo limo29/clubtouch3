@@ -62,7 +62,7 @@ export default function CheckBalance() {
                             </Box>
                             <Typography variant="h4" fontWeight="bold" textAlign="center">Guthaben prüfen</Typography>
                             <Typography variant="body1" color="text.secondary" textAlign="center">
-                                Gib deinen Namen und den PIN von der Theke ein, um deinen Kontostand und die letzten Buchungen zu sehen.
+                                Gib deinen Namen und den PIN von der Theke ein, um deinen Kontostand und deine letzten 50 Buchungen zu sehen.
                             </Typography>
                         </Stack>
 
@@ -134,7 +134,7 @@ export default function CheckBalance() {
                                         >
                                             <Box>
                                                 <Typography variant="body2" fontWeight="bold">
-                                                    {item.type === 'TOPUP' ? (item.method === 'REIMBURSEMENT' ? 'Auslage' : item.method === 'MIGRATION' ? 'Übernahme Altsystem' : 'Aufladung') : item.cancelled ? 'Storno' : 'Einkauf'}
+                                                    {item.type === 'TOPUP' ? (item.method === 'REIMBURSEMENT' ? 'Auslage' : item.method === 'MIGRATION' ? 'Übernahme Altsystem' : 'Aufladung') : item.isRefund ? 'Storno' : item.cancelled ? 'Einkauf (storniert)' : 'Einkauf'}
                                                 </Typography>
                                                 <Typography variant="caption" color="text.secondary">
                                                     {new Date(item.date).toLocaleDateString()} • {item.items || item.method}
@@ -145,7 +145,7 @@ export default function CheckBalance() {
                                                 color={item.amount > 0 ? 'success.main' : item.amount < 0 ? 'text.primary' : 'text.secondary'}
                                             >
                                                 {/* Bar/Karte bezahlte Einkäufe berühren das Guthaben nicht: Zahlart statt „0,00 €“ */}
-                                                {item.type !== 'TOPUP' && !item.cancelled && item.paymentMethod && item.paymentMethod !== 'ACCOUNT'
+                                                {item.type !== 'TOPUP' && item.paymentMethod && item.paymentMethod !== 'ACCOUNT'
                                                     ? (item.paymentMethod === 'CARD' ? 'Karte' : 'bar bezahlt')
                                                     : `${item.amount > 0 ? '+' : ''}${money(item.amount)}`}
                                             </Typography>
