@@ -23,9 +23,12 @@ const priceDE = (n) => `${Number(n).toFixed(2).replace('.', ',')} €`;
  *  - `groups` ([{ id, label, articleIds }]) fassen mehrere Artikel zu einer Zeile zusammen (z. B. alle Frucade-Sorten);
  *    die Zeile steht dort, wo der erste Artikel der Gruppe stünde. Gleicher Preis → dieser Preis, sonst „ab …“.
  *    Die Sorten stehen klein darunter, ohne das wiederholte Gruppenwort („Frucade ACE“ → „ACE“).
+ *  - Preisaufschlag je Zeile (nur auf der Karte, der Verkaufspreis bleibt): `priceOffsets` ({ Artikel-ID: Euro })
+ *    für einzelne Artikel, `offset` (Euro) an einer Gruppe für die ganze Zeile; negativ = günstiger, nie unter 0 €.
  */
-export function buildMenuRows(articles, { hidden = [], groups = [] } = {}) {
+export function buildMenuRows(articles, { hidden = [], groups = [], priceOffsets = {} } = {}) {
     const hiddenSet = new Set(hidden);
+    const shown = (price, offset) => Math.max(0, Math.round((Number(price) + (Number(offset) || 0)) * 100) / 100);
     const groupOf = new Map();
     groups.forEach((g) => (g.articleIds || []).forEach((id) => { if (!groupOf.has(id)) groupOf.set(id, g); }));
     const done = new Set();
@@ -33,11 +36,11 @@ export function buildMenuRows(articles, { hidden = [], groups = [] } = {}) {
     for (const a of articles) {
         if (hiddenSet.has(a.id)) continue;
         const g = groupOf.get(a.id);
-        if (!g) { rows.push({ key: a.id, name: a.name, price: priceDE(a.price) }); continue; }
+        if (!g) { rows.push({ key: a.id, name: a.name, price: priceDE(shown(a.price, priceOffsets?.[a.id])) }); continue; }
         if (done.has(g.id)) continue;
         done.add(g.id);
         const members = articles.filter((x) => groupOf.get(x.id) === g && !hiddenSet.has(x.id));
-        const prices = members.map((x) => Number(x.price));
+        const prices = members.map((x) => shown(x.price, g.offset));
         const min = Math.min(...prices);
         const label = (g.label || '').trim() || members[0].name;
         const strip = new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+`, 'i');
@@ -78,7 +81,7 @@ const MenuRenderer = ({ element, style, isEditor }) => {
         return () => { cancelled = true; };
     }, [categoryName, isEditor]);
 
-    const rows = buildMenuRows(articles, { hidden: element.hidden, groups: element.groups });
+    const rows = buildMenuRows(articles, { hidden: element.hidden, groups: element.groups, priceOffsets: element.priceOffsets });
     const rowsKey = rows.map((r) => `${r.key}:${r.name}:${r.price}:${r.sub || ''}`).join('|');
 
     // Nie überlaufen: passt die Liste nicht in die Höhe des Elements, wird die Zeilengröße so weit verkleinert,
