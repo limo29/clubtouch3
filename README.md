@@ -35,6 +35,7 @@ Stand der Beschreibung: Oktober 2026. Technische Details für Entwickler stehen 
 
 ### Clubscore
 - Tages- und Jahreswertung (Umsatz oder Anzahl), Teamwertung, Ziele mit Fortschrittsbalken, Meldungen wie „Neuer Spitzenreiter“.
+- Ausgeblendete Kunden erscheinen nicht im Clubscore (Einzel- und Teamwertung, Teamziele, Meldungen); eingeblendet sind sie sofort wieder mit allen Käufen dabei. Das Jahresarchiv speichert immer alle Kunden; intern sieht man alle, auf den öffentlichen Bildschirmen fehlen aktuell ausgeblendete.
 - Interne Seite mit sichtbarer Leiste (Ansicht auf allen Bildschirmen, Tagesziele, Einstellungen, Anzeige öffnen, Bildschirme; Archiv und Jahr zurücksetzen im ⋮-Menü); öffentliche Anzeige für den Fernseher (`/public/highscore`), live per WebSocket.
 
 ### Werbung

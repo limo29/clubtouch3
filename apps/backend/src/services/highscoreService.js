@@ -178,6 +178,7 @@ class HighscoreService {
       articleIds: articles.map((a) => a.id),
       groupsOk,
       groups,
+      hiddenCustomerIds: new Set(), // wird nur in _compute gefüllt (_loadHiddenCustomerIds)
       starts: { DAILY: day.start, YEARLY: yearStart },
     };
   }
@@ -193,9 +194,13 @@ class HighscoreService {
   /**
    * Pro Kunde Umsatz und Stück im Zeitraum (SALE, nicht storniert, zählende aktive Artikel).
    * Eine Abfrage reicht für Umsatz- und Anzahl-Board sowie die Team-Wertung.
+   * Ausgeblendete Kunden (active = false) fehlen in den Live-Wertungen (Einzel und Team);
+   * wieder eingeblendet zählen ihre Verkäufe sofort wieder mit (alles live berechnet).
+   * `includeHidden` nur für die Archive (Jahresabschluss, Reset): die bleiben vollständig.
    */
-  async _customerScores(ctx, start, end = null) {
+  async _customerScores(ctx, start, end = null, { includeHidden = false } = {}) {
     if (!ctx.articleIds.length) return [];
+    const hiddenClause = includeHidden ? Prisma.empty : Prisma.sql`AND c.active = true`;
     const groupCols = ctx.groupsOk
       ? Prisma.sql`c."groupId" AS group_id, c."isGroupAccount" AS is_group_account`
       : Prisma.sql`NULL::text AS group_id, false AS is_group_account`;
@@ -217,6 +222,7 @@ class HighscoreService {
         ${endClause}
         AND t.cancelled = false
         AND t.type = 'SALE'
+        ${hiddenClause}
         AND ti."articleId" IN (${Prisma.join(ctx.articleIds)})
       GROUP BY c.id`;
     return rows.map((r) => ({
@@ -340,8 +346,8 @@ class HighscoreService {
   }
 
   /**
-   * Einzelnes Board. `range` ({ start, end }) überschreibt das Standardfenster
-   * (für die automatische Jahresarchivierung abgeschlossener Jahre).
+   * Einzelnes Live-Board (ohne ausgeblendete Kunden). `range` ({ start, end }) überschreibt das
+   * Standardfenster. Die Archive nutzen das nicht, sondern _customerScores mit includeHidden.
    */
   async calculateHighscore(type = 'DAILY', mode = 'AMOUNT', ctx = null, range = null) {
     const c = ctx || await this._buildContext();
@@ -361,7 +367,11 @@ class HighscoreService {
     const ctx = await this._buildContext();
     const ranked = this._rankCustomers(await this._customerScores(ctx, ctx.starts[type]), mode);
     const hit = ranked.find((r) => r.row.customerId === customerId);
-    if (!hit) return null;
+    if (!hit) {
+      const c = await prisma.customer.findUnique({ where: { id: customerId }, select: { active: true } });
+      if (c && !c.active) return { hidden: true };
+      return null;
+    }
     return {
       customerId,
       customerName: hit.row.name,
@@ -408,11 +418,29 @@ class HighscoreService {
   }
 
   _withLive(data) {
-    return { ...data, events: this._events.slice(), serverTime: new Date().toISOString() };
+    const events = this._events.map(({ mentions, ...e }) => e); // mentions bleibt intern
+    return { ...data, events, serverTime: new Date().toISOString() };
+  }
+
+  async _loadHiddenCustomerIds() {
+    const rows = await prisma.customer.findMany({ where: { active: false }, select: { id: true } });
+    return new Set(rows.map((c) => c.id));
+  }
+
+  /**
+   * Meldungen über ausgeblendete Kunden werden endgültig verworfen (nicht nur versteckt): sonst
+   * hielten Bildschirme, die währenddessen neu geladen haben, sie nach dem Wiedereinblenden für neu
+   * und spielten alte Overlays ab. Die Wertungen kommen beim Einblenden trotzdem sofort zurück.
+   */
+  _dropEventsOfHidden(hidden) {
+    if (!hidden.size) return;
+    this._events = this._events.filter((e) => !(e.mentions || []).some((id) => hidden.has(id)));
   }
 
   async _compute({ fresh, trigger }) {
     const ctx = await this._buildContext();
+    ctx.hiddenCustomerIds = await this._loadHiddenCustomerIds();
+    this._dropEventsOfHidden(ctx.hiddenCustomerIds);
     await this._ensureYearArchived(ctx).catch((err) => console.error('Automatische Jahresarchivierung fehlgeschlagen:', err));
 
     const [dayRows, yearRows, goalsResult, stats] = await Promise.all([
@@ -492,8 +520,9 @@ class HighscoreService {
     this._events = [...events, ...this._events].slice(0, EVENTS_MAX);
   }
 
-  _makeEvent(kind, level, title, text, customer = null, group = null) {
-    return { id: crypto.randomUUID(), at: new Date().toISOString(), kind, level, title, text, customer, group };
+  /** `mentions` = IDs aller im Text genannten Kunden (intern, zum Ausblenden; geht nicht an Clients). */
+  _makeEvent(kind, level, title, text, customer = null, group = null, mentions = customer ? [customer.id] : []) {
+    return { id: crypto.randomUUID(), at: new Date().toISOString(), kind, level, title, text, customer, group, mentions };
   }
 
   _goalSignature(g) {
@@ -585,7 +614,8 @@ class HighscoreService {
       if (victim) {
         handled.add(e.customerId);
         events.push(this._makeEvent('OVERTAKE', 'medium', 'Überholt!',
-          `${customerOf(e).name} überholt ${customerOf(victim).name} – jetzt Platz ${e.rank}`, customerOf(e), e.group));
+          `${customerOf(e).name} überholt ${customerOf(victim).name} – jetzt Platz ${e.rank}`, customerOf(e), e.group,
+          [e.customerId, victim.customerId]));
       }
     }
 
@@ -607,7 +637,9 @@ class HighscoreService {
 
     // Ziele (bei mitwachsenden Zielen jede Stufe); jede Stufe nur einmal pro Tag
     const goalMax = new Map(b.goalMax);
+    // Protokoll immer mit Käufer; Anzeige nennt ausgeblendete Kunden nicht (siehe auch _goalsProgress)
     const reachedBy = trigger?.customer ? { customerId: trigger.customer.id, name: displayName(trigger.customer) } : null;
+    const shownBy = reachedBy && trigger.customer.active !== false ? reachedBy : null;
     for (const g of data.goals.goals) {
       const sig = this._goalSignature(g);
       const level = goalLevel(g);
@@ -616,13 +648,13 @@ class HighscoreService {
       goalMax.set(sig, level);
       const nowIso = new Date().toISOString();
       g.reachedAt = nowIso;
-      g.reachedBy = reachedBy;
+      g.reachedBy = shownBy;
       data.goals.monthReached += 1;
       const stage = level > 1 ? ` (Stufe ${level})` : '';
       const title = g.group ? `Team ${g.group.name} hat es geschafft!` : 'Ziel erreicht!';
-      const text = reachedBy ? `${reachedBy.name} knackt „${g.label}“${stage}!` : `„${g.label}“${stage} ist geschafft!`;
+      const text = shownBy ? `${shownBy.name} knackt „${g.label}“${stage}!` : `„${g.label}“${stage} ist geschafft!`;
       events.push(this._makeEvent('GOAL_REACHED', 'big', title, text,
-        reachedBy ? { id: reachedBy.customerId, name: reachedBy.name } : null, g.group));
+        shownBy ? { id: shownBy.customerId, name: shownBy.name } : null, g.group));
       try {
         const userId = trigger?.userId || await this._getSystemUserId();
         if (userId) {
@@ -725,6 +757,7 @@ class HighscoreService {
     if (goal.groupId) {
       if (!ctx.groupsOk) return { current: 0, firstAt: null };
       conds.push(Prisma.sql`c."groupId" = ${goal.groupId}`);
+      conds.push(Prisma.sql`c.active = true`); // wie die Team-Wertung: ohne ausgeblendete Mitglieder
     }
     const valueExpr = goal.kind === 'REVENUE' ? Prisma.sql`SUM(ti."totalPrice")` : Prisma.sql`SUM(ti.quantity)`;
     const [row] = await prisma.$queryRaw`
@@ -815,7 +848,8 @@ class HighscoreService {
         reached,
         forecastAt,
         reachedAt: latest ? latest.createdAt.toISOString() : null,
-        reachedBy: latest?.changes?.customer || null,
+        reachedBy: (latest?.changes?.customer
+          && !ctx.hiddenCustomerIds.has(latest.changes.customer.customerId)) ? latest.changes.customer : null,
       };
     });
     return { progress: { movingTargets: cfg.movingTargets, goals, monthReached }, loggedLevels };
@@ -894,7 +928,7 @@ class HighscoreService {
           type: true,
           cancelled: true,
           userId: true,
-          customer: { select: { id: true, name: true, nickname: true } },
+          customer: { select: { id: true, name: true, nickname: true, active: true } },
         },
       });
       if (!transaction || transaction.type !== 'SALE' || transaction.cancelled) return;
@@ -919,7 +953,8 @@ class HighscoreService {
     // Stand vor dem Reset in beiden Modi (inkl. Teams) archivieren; der AuditLog-Eintrag ist
     // zugleich die Startmarke der neuen Jahreswertung (siehe _yearlyStartFrom).
     const ctx = await this._buildContext();
-    const rows = await this._customerScores(ctx, ctx.starts.YEARLY);
+    // Archiv vollständig, auch mit ausgeblendeten Kunden
+    const rows = await this._customerScores(ctx, ctx.starts.YEARLY, null, { includeHidden: true });
     const year = this._boardsForPeriod(ctx, rows, 'YEARLY', ctx.starts.YEARLY);
     const created = await prisma.auditLog.create({
       data: {
@@ -970,7 +1005,7 @@ class HighscoreService {
     const periodEnd = new Date(year + 1, 0, 1);
     const lastReset = await this._getLastYearlyReset(periodEnd);
     const periodStart = lastReset && lastReset.createdAt > jan1 ? lastReset.createdAt : jan1;
-    const rows = await this._customerScores(ctx, periodStart, periodEnd);
+    const rows = await this._customerScores(ctx, periodStart, periodEnd, { includeHidden: true });
     if (!rows.length) return; // keine zählenden Verkäufe → nichts zu archivieren
 
     const archived = this._boardsForPeriod(ctx, rows, 'YEARLY', periodStart);
@@ -1002,7 +1037,7 @@ class HighscoreService {
    * und automatische Jahresabschlüsse (ARCHIVE_YEARLY_HIGHSCORE). Neueste zuerst.
    * `top` kürzt die Einträge (Public-Display: 3), sonst voller Top-20-Stand.
    */
-  async getArchive({ top = null, limit = 24 } = {}) {
+  async getArchive({ top = null, limit = 24, hideHidden = false } = {}) {
     try {
       await this._ensureYearArchived(await this._buildContext());
     } catch (err) {
@@ -1014,7 +1049,11 @@ class HighscoreService {
       take: limit,
       include: { user: { select: { name: true } } },
     });
-    const cut = (arr) => (top ? (arr || []).slice(0, top) : (arr || []));
+    // Öffentlich (hideHidden): aktuell ausgeblendete Kunden weglassen; gespeichert bleibt das Archiv vollständig
+    const hidden = hideHidden ? await this._loadHiddenCustomerIds() : new Set();
+    const visible = (arr) => (arr || []).filter((e) => !hidden.has(e.customerId));
+    const cut = (arr) => (top ? visible(arr).slice(0, top) : visible(arr));
+    const cutTeams = (arr) => cut(arr).map((t) => (t.topMember && hidden.has(t.topMember.customerId) ? { ...t, topMember: null } : t));
     return rows
       .map((r) => {
         const auto = r.action === 'ARCHIVE_YEARLY_HIGHSCORE';
@@ -1028,13 +1067,13 @@ class HighscoreService {
           periodEnd: ch.periodEnd || r.createdAt,
           resetAt: auto ? null : r.createdAt,
           resetBy: auto ? null : (r.user?.name || null),
-          entriesCount: (amount.entries || []).length,
+          entriesCount: visible(amount.entries).length,
           amount: { entries: cut(amount.entries) },
           count: { entries: cut(count.entries) },
           ...(ch.archivedTeams ? {
             teams: {
-              amount: { entries: cut(ch.archivedTeams.amount?.entries) },
-              count: { entries: cut(ch.archivedTeams.count?.entries) },
+              amount: { entries: cutTeams(ch.archivedTeams.amount?.entries) },
+              count: { entries: cutTeams(ch.archivedTeams.count?.entries) },
             },
           } : {}),
         };

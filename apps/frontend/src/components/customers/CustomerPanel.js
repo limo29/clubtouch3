@@ -150,7 +150,7 @@ function DataTab({ form, set, groups, canSeeContact, readOnly, error }) {
           <Stack direction="row" alignItems="center" spacing={2} component="label">
             <Box sx={{ flex: 1 }}>
               <Typography fontWeight={600}>Im Verkauf anzeigen</Typography>
-              <Typography variant="body2" color="text.secondary">Ausgeblendete Kunden behalten ihr Guthaben.</Typography>
+              <Typography variant="body2" color="text.secondary">Ausgeblendete Kunden behalten ihr Guthaben, erscheinen aber nicht im Clubscore (auch ihr Team zählt ihre Käufe dann nicht).</Typography>
             </Box>
             <Switch checked={form.active} onChange={(e) => set({ active: e.target.checked })} disabled={readOnly} />
           </Stack>

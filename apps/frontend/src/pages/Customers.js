@@ -115,7 +115,7 @@ function TableRow({ c, onOpen, onToggle, canEdit }) {
       <Typography sx={{ textAlign: 'right' }} color={c._count?.transactions ? 'text.primary' : 'text.secondary'}>{c._count?.transactions || 0}</Typography>
       <Typography color="text.secondary">{new Date(c.createdAt).toLocaleDateString('de-DE')}</Typography>
       <Box sx={{ display: 'flex', justifyContent: 'center' }} onClick={(e) => e.stopPropagation()}>
-        <Tooltip title={hidden ? 'Ausgeblendet – erscheint nicht im Verkauf' : 'Wird im Verkauf angezeigt'}>
+        <Tooltip title={hidden ? 'Ausgeblendet – erscheint nicht im Verkauf und nicht im Clubscore' : 'Wird im Verkauf und im Clubscore angezeigt'}>
           <span><Switch checked={!hidden} disabled={!canEdit} onChange={() => onToggle(c)} /></span>
         </Tooltip>
       </Box>

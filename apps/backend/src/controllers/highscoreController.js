@@ -41,6 +41,7 @@ class HighscoreController {
       if (!TYPES.includes(type)) return res.status(400).json({ error: 'Ungültiger Typ' });
       if (!MODES.includes(mode)) return res.status(400).json({ error: 'Ungültiger Modus' });
       const position = await highscoreService.getCustomerPosition(customerId, type, mode);
+      if (position?.hidden) return res.status(404).json({ error: 'Kunde ist ausgeblendet und erscheint nicht im Clubscore' });
       if (!position) return res.status(404).json({ error: 'Kunde hat noch keine Punkte' });
       res.json(position);
     } catch (error) {
@@ -74,7 +75,7 @@ class HighscoreController {
   /** Öffentliche Variante: nur Platz 1-3 je Jahreswertung, höchstens 10 Einträge. */
   async getPublicArchive(req, res) {
     try {
-      res.json({ archive: await highscoreService.getArchive({ top: 3, limit: 10 }) });
+      res.json({ archive: await highscoreService.getArchive({ top: 3, limit: 10, hideHidden: true }) });
     } catch (error) {
       console.error('Get public highscore archive error:', error);
       res.status(500).json({ error: 'Fehler beim Abrufen des Archivs' });
