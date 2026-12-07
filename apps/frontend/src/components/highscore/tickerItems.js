@@ -35,6 +35,10 @@ export function buildTickerItems(data, tickerEvents, { lastArchive } = {}) {
     items.push({ id: `goal-${g.id}`, text, group: g.group || null });
   });
 
+  // stand früher in der Kopfzeile der Ziele (auf dem TV gibt es die nicht mehr)
+  const month = num(goals?.monthReached);
+  if (month > 0) items.push({ id: 'goal-month', text: `Diesen Monat schon ${fmtNumber(month)} ${month === 1 ? 'Tagesziel' : 'Tagesziele'} geschafft` });
+
   const teams = (data?.teams?.daily?.amount?.entries || []).slice().sort((a, b) => num(b.total) - num(a.total));
   if (teams.length >= 2) {
     const [a, b] = teams;
