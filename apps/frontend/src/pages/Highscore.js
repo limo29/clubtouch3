@@ -25,7 +25,7 @@ import RotateProgress from '../components/highscore/RotateProgress';
 import DisplayMenu from '../components/highscore/DisplayMenu';
 import DisplaySettingsDialog from '../components/highscore/DisplaySettingsDialog';
 import GoalsDialog, { goalsApiError } from '../components/highscore/GoalsDialog';
-import ArchiveDialog from '../components/highscore/ArchiveDialog';
+import ArchiveDialog, { ARCHIVE_QUERY } from '../components/highscore/ArchiveDialog';
 import ResetYearDialog from '../components/highscore/ResetYearDialog';
 import DisplayPageBar, { BarButton } from '../components/display/DisplayPageBar';
 import { buildTickerItems } from '../components/highscore/tickerItems';
@@ -37,7 +37,12 @@ const TEAM_EMPTY = 'Noch keine Team-Wertung – Kunden einem Team zuordnen und l
 // über AppBar (1100) und Drawer (1200), unter Dialogen/Menüs (1300)
 const FULLSCREEN_Z = 1210;
 
-/** Interner Clubscore (/highscore): Live-Wertungen, Ziele, Anzeige-Steuerung für alle Bildschirme. */
+/**
+ * Interner Clubscore (/highscore): Live-Wertungen, Ziele, Anzeige-Steuerung.
+ * Der Umschalter „Ansicht“ wirkt nur auf diese Seite (localView, nicht gespeichert); was die Bildschirme
+ * über der Theke zeigen, wird nur im Dialog „Einstellungen“ geändert. Früher schaltete der Umschalter alle
+ * Bildschirme um und blieb oft versehentlich so stehen.
+ */
 export default function Highscore() {
   const theme = useTheme();
   const isMdUp = useMediaQuery(theme.breakpoints.up('md'));
@@ -49,7 +54,10 @@ export default function Highscore() {
   const { data, display, setDisplay } = hs;
   const marks = useRankChanges(data);
   const now = useNow(15000);
-  const { view, rotating, cycle, seconds } = useRotatingView(display);
+  const [localView, setLocalView] = useState(null); // null = wie die Bildschirme
+  const shownView = localView ?? display.view;
+  const viewDisplay = useMemo(() => ({ ...display, view: shownView }), [display, shownView]);
+  const { view, rotating, cycle, seconds } = useRotatingView(viewDisplay);
   const { overlay, dismissOverlay, tickerEvents } = useClubscoreEvents(data.events, {
     dayStart: data.period?.dayStart,
     enabled: !hs.loading && !!hs.lastUpdated,
@@ -62,8 +70,7 @@ export default function Highscore() {
   const fs = useFullscreen({ hold: menuOpen || screensOpen || !!dialog });
 
   const { data: archive = [] } = useQuery({
-    queryKey: ['clubscore-archive'],
-    queryFn: async () => (await api.get('/highscore/archive')).data?.archive || [],
+    ...ARCHIVE_QUERY,
     staleTime: 10 * 60 * 1000,
   });
 
@@ -90,11 +97,10 @@ export default function Highscore() {
 
   const closeDialog = useCallback(() => setDialog(null), []);
 
+  // nur die eigene Anzeige; zurück auf „wie die Bildschirme“, sobald sie wieder übereinstimmt
   const onViewChange = (_, v) => {
-    if (!v || !canEdit || v === display.view) return;
-    saveDisplay.mutate({ ...display, view: v }, {
-      onSuccess: () => setSnack({ severity: 'success', msg: `Alle Clubscore-Bildschirme zeigen jetzt „${VIEW_LABELS[v]}“.` }),
-    });
+    if (!v) return;
+    setLocalView(v === display.view ? null : v);
   };
 
   const period = data.period || {};
@@ -128,8 +134,8 @@ export default function Highscore() {
   const toolbarHidden = fs.isFull && !fs.controlsVisible;
 
   const viewToggle = (
-    <ToggleButtonGroup exclusive size="small" value={display.view} onChange={onViewChange}
-      disabled={!canEdit || saveDisplay.isPending} aria-label="Ansicht für alle Bildschirme"
+    <ToggleButtonGroup exclusive size="small" value={shownView} onChange={onViewChange}
+      aria-label="Ansicht auf dieser Seite"
       sx={{ flexShrink: 0, width: { xs: '100%', sm: 'auto' }, '& .MuiToggleButton-root': { flex: { xs: 1, sm: 'none' }, minHeight: 40, px: { xs: 1, sm: 1.75 }, py: 0.5, textTransform: 'none', fontWeight: 700 } }}>
       {['amount', 'count', 'teams', 'rotate'].map((v) => (
         <ToggleButton key={v} value={v} aria-label={VIEW_LABELS[v]}>{VIEW_LABELS[v]}</ToggleButton>
@@ -163,18 +169,23 @@ export default function Highscore() {
           {canEdit && <BarButton startIcon={<FlagIcon />} onClick={() => setDialog('goals')}>Tagesziele</BarButton>}
           <BarButton startIcon={<TuneIcon />} onClick={() => setDialog('display')}>Einstellungen</BarButton>
         </DisplayPageBar>
-        {/* Ansicht: wirkt auf alle Bildschirme, deshalb mit Beschriftung statt nur als Umschalter */}
+        {/* Ansicht: nur diese Seite. Daneben, was die Bildschirme zeigen (Klick öffnet die Einstellungen). */}
         <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }} spacing={{ xs: 0.5, sm: 1.5 }} sx={{ mt: 1.25 }}>
           <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
-            Ansicht auf allen Bildschirmen:
+            Ansicht:
           </Typography>
-          <Box sx={{ display: 'flex', minWidth: 0 }}>
-            {canEdit ? viewToggle : (
-              <Tooltip title="Nur Admin und Kasse können die Ansicht ändern">
-                <span>{viewToggle}</span>
-              </Tooltip>
+          <Box sx={{ display: 'flex', minWidth: 0 }}>{viewToggle}</Box>
+          <Stack direction="row" alignItems="center" spacing={0.5} sx={{ flexWrap: 'wrap' }}>
+            <Button size="small" color="inherit" onClick={() => setDialog('display')}
+              sx={{ textTransform: 'none', color: 'text.secondary', fontWeight: 400 }}>
+              Bildschirme zeigen: <Box component="strong" sx={{ ml: 0.5, color: 'text.primary' }}>{VIEW_LABELS[display.view] || 'Umsatz'}</Box>
+            </Button>
+            {localView && (
+              <Button size="small" onClick={() => setLocalView(null)} sx={{ textTransform: 'none' }}>
+                Wie Bildschirme
+              </Button>
             )}
-          </Box>
+          </Stack>
           {rotating && (
             <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', md: 'block' } }}>
               wechselt alle {seconds} s ({display.rotateViews.map((v) => VIEW_LABELS[v]).join(', ')})
@@ -231,7 +242,7 @@ export default function Highscore() {
           onDone={(msg) => {
             setSnack({ severity: 'success', msg });
             hs.refresh();
-            queryClient.invalidateQueries({ queryKey: ['clubscore-archive'] });
+            queryClient.invalidateQueries({ queryKey: ARCHIVE_QUERY.queryKey });
           }} />
       )}
 

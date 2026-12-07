@@ -18,7 +18,23 @@ const SLOTS = [1, 0, 2];
 const tier = (entry, idx) => Math.min(2, Math.max(0, (Number(entry?.rank) || idx + 1) - 1));
 
 function PodiumItem({ entry, idx, baseHeight, mode, change, gap, lg }) {
-  if (!entry) return <Box sx={{ width: idx === 0 ? '37%' : '29%' }} />;
+  if (!entry) {
+    // Platz noch frei (früh am Abend): leerer, gedämpfter Sockel, damit das Podium vollständig und mittig wirkt
+    return (
+      <Stack justifyContent="flex-end" sx={{ width: idx === 0 ? '37%' : '29%', minWidth: 0, height: '100%' }} aria-hidden>
+        <Box sx={{
+          width: '100%', height: baseHeight, flexShrink: 0, borderRadius: '10px 10px 0 0',
+          borderTop: `${lg ? 6 : 4}px solid ${alpha(COLORS[idx], 0.22)}`, background: alpha('#fff', 0.025),
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}>
+          <Typography sx={{ fontFamily: DISPLAY_FONTS.headline, lineHeight: 1, color: alpha(COLORS[idx], 0.22),
+            fontSize: `${Math.max(16, Math.min(lg ? 96 : 52, Math.round(baseHeight * 0.85)))}px` }}>
+            {idx + 1}
+          </Typography>
+        </Box>
+      </Stack>
+    );
+  }
   const t = tier(entry, idx);
   const color = COLORS[t];
   return (

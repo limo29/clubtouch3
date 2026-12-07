@@ -161,10 +161,15 @@ class HighscoreService {
     ]);
     const groups = new Map();
     if (groupsOk) {
+      // memberCount: aktive Mitglieder ohne Gruppenkonto (Beteiligung „4 von 12 dabei“ in der Team-Wertung)
       const rows = await prisma.$queryRaw`
-        SELECT id, name, color, emoji, "imageUrl" FROM "CustomerGroup" WHERE active = true`;
+        SELECT g.id, g.name, g.color, g.emoji, g."imageUrl",
+          (SELECT COUNT(*)::int FROM "Customer" c
+            WHERE c."groupId" = g.id AND c.active = true AND c."isGroupAccount" = false) AS "memberCount"
+        FROM "CustomerGroup" g WHERE g.active = true`;
       rows.forEach((g) => groups.set(g.id, {
         id: g.id, name: g.name, color: g.color, emoji: g.emoji || null, imageUrl: g.imageUrl || null,
+        memberCount: Number(g.memberCount) || 0,
       }));
     }
     const day = businessDayWindow(now);
@@ -280,6 +285,8 @@ class HighscoreService {
   /**
    * Team-Wertung: gleiche Verkäufe wie die Einzelwertung, gruppiert nach Kundengruppe.
    * total inkl. Gruppenkonto; heads = kaufende Mitglieder ohne Gruppenkonto; perHead = total/heads.
+   * topMembers = die drei besten Mitglieder (ohne Gruppenkonto), topMember = topMembers[0] (Altfeld);
+   * memberCount = aktive Mitglieder der Gruppe ohne Gruppenkonto.
    */
   _teamBoardFromRows(ctx, rows, type, mode, startDate) {
     const key = mode === 'AMOUNT' ? 'amount' : 'qty';
@@ -287,17 +294,16 @@ class HighscoreService {
     for (const r of rows) {
       const group = this._groupBadge(ctx, r.groupId);
       if (!group || !(r[key] > 0)) continue;
-      if (!byGroup.has(group.id)) byGroup.set(group.id, { group, total: 0, heads: 0, top: null });
+      if (!byGroup.has(group.id)) byGroup.set(group.id, { group, total: 0, heads: 0, members: [] });
       const t = byGroup.get(group.id);
       t.total += r[key];
       if (!r.isGroupAccount) {
         t.heads += 1;
-        if (!t.top || r[key] > t.top[key] || (r[key] === t.top[key] && (r.lastAt < t.top.lastAt
-          || (r.lastAt === t.top.lastAt && byName(r.name, t.top.name) < 0)))) {
-          t.top = r;
-        }
+        t.members.push(r);
       }
     }
+    // Bestes Mitglied zuerst; bei Gleichstand wer den Wert zuerst erreicht hat, dann Name
+    const memberOrder = (a, b) => b[key] - a[key] || (a.lastAt < b.lastAt ? -1 : a.lastAt > b.lastAt ? 1 : byName(a.name, b.name));
     const teams = [...byGroup.values()]
       .map((t) => ({ ...t, total: round2(t.total), perHead: t.heads ? round2(t.total / t.heads) : null }))
       .filter((t) => t.total > 0)
@@ -315,6 +321,8 @@ class HighscoreService {
     let prevTotal = null;
     const entries = teams.map((t, i) => {
       if (t.total !== prevTotal) { rank = i + 1; prevTotal = t.total; }
+      const topMembers = [...t.members].sort(memberOrder).slice(0, 3)
+        .map((m) => ({ customerId: m.customerId, name: displayName(m), score: round2(m[key]) }));
       return {
         rank,
         groupId: t.group.id,
@@ -326,7 +334,9 @@ class HighscoreService {
         heads: t.heads,
         perHead: t.perHead,
         perHeadRank: t.perHead === null ? null : perHeadRanks.get(t.group.id),
-        topMember: t.top ? { customerId: t.top.customerId, name: displayName(t.top) } : null,
+        topMember: topMembers[0] ? { customerId: topMembers[0].customerId, name: topMembers[0].name } : null,
+        topMembers,
+        memberCount: t.group.memberCount ?? null,
       };
     });
     return { type, mode, startDate, entries };
@@ -1053,7 +1063,11 @@ class HighscoreService {
     const hidden = hideHidden ? await this._loadHiddenCustomerIds() : new Set();
     const visible = (arr) => (arr || []).filter((e) => !hidden.has(e.customerId));
     const cut = (arr) => (top ? visible(arr).slice(0, top) : visible(arr));
-    const cutTeams = (arr) => cut(arr).map((t) => (t.topMember && hidden.has(t.topMember.customerId) ? { ...t, topMember: null } : t));
+    const cutTeams = (arr) => cut(arr).map((t) => ({
+      ...t,
+      topMember: t.topMember && hidden.has(t.topMember.customerId) ? null : t.topMember,
+      ...(t.topMembers ? { topMembers: t.topMembers.filter((m) => !hidden.has(m.customerId)) } : {}),
+    }));
     return rows
       .map((r) => {
         const auto = r.action === 'ARCHIVE_YEARLY_HIGHSCORE';

@@ -10,13 +10,18 @@ import { dateDE, displayName, scoreText } from './format';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 
+/** Eine gemeinsame Abfrage für Dialog und Laufband (/highscore): ein Schlüssel, eine Funktion */
+export const ARCHIVE_QUERY = {
+  queryKey: ['clubscore-archive'],
+  queryFn: async () => (await api.get('/highscore/archive')).data?.archive || [],
+};
+
 /** Frühere Jahreswertungen (manuelle Resets und automatischer Jahreswechsel). */
 export default function ArchiveDialog({ open, onClose }) {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const { data, isLoading, error } = useQuery({
-    queryKey: ['clubscore-archive'],
-    queryFn: async () => (await api.get('/highscore/archive')).data?.archive || [],
+    ...ARCHIVE_QUERY,
     enabled: open,
     staleTime: 60000,
   });

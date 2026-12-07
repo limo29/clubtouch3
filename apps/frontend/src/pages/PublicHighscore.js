@@ -5,7 +5,6 @@ import {
   Box, Chip, CircularProgress, CssBaseline, Stack, ThemeProvider, Typography,
   createTheme, useMediaQuery,
 } from '@mui/material';
-import TrophyIcon from '@mui/icons-material/EmojiEvents';
 import WifiOffIcon from '@mui/icons-material/WifiOff';
 import api from '../services/api';
 import useHighscoreLogic from '../hooks/useHighscoreLogic';
@@ -27,6 +26,8 @@ import { VIEW_LABELS, dateDE, timeHM } from '../components/highscore/format';
 
 // Reines Schwarz: auf Fernsehern im dunklen Clubraum wirkt jedes Grau wie eine leuchtende Fläche
 const BG = '#000';
+// nur für Screenreader sichtbar
+const visuallyHidden = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0, m: -1, p: 0 };
 const DAY_EMPTY = 'Heute noch keine Wertung – der erste Kauf zählt!';
 const YEAR_EMPTY = 'In diesem Jahr noch keine Wertung – der erste Kauf zählt!';
 const TEAM_EMPTY = 'Noch keine Team-Wertung – der erste Kauf eines Teams zählt!';
@@ -64,20 +65,17 @@ const useEffectiveDisplay = (serverDisplay) => {
   }), [serverDisplay, view, board, ticker]);
 };
 
+/**
+ * Verbindungsstatus: nur sichtbar, wenn die Verbindung weg ist (sonst stünden alte Zahlen ohne Hinweis da).
+ * Im Normalfall nichts – jeder Platz auf der Bühne gehört den Ranglisten.
+ */
 function StatusChip({ hs, lg }) {
-  if (hs.status === 'live') {
-    return (
-      <Stack direction="row" spacing={1} alignItems="center" role="status" aria-live="polite">
-        <Box aria-hidden sx={{ width: lg ? 16 : 10, height: lg ? 16 : 10, borderRadius: '50%', bgcolor: '#00e676', boxShadow: '0 0 10px #00e676' }} />
-        <Typography sx={{ fontWeight: 800, fontSize: lg ? '1.5rem' : '0.9rem', letterSpacing: 1 }}>Live</Typography>
-      </Stack>
-    );
-  }
+  if (hs.status === 'live') return null;
   const stand = hs.lastUpdated ? timeHM(hs.lastUpdated) : timeHM(hs.offlineSince || new Date());
   return (
     <Chip role="status" aria-live="polite" color="warning" variant="outlined" icon={<WifiOffIcon />}
       label={`Verbindung weg – Stand ${stand}`}
-      sx={lg ? { height: 48, fontSize: '1.3rem', fontWeight: 700, px: 1, '& .MuiChip-icon': { fontSize: 28 } } : { fontWeight: 700 }} />
+      sx={{ bgcolor: '#000', fontWeight: 700, ...(lg && { height: 48, fontSize: '1.3rem', px: 1, '& .MuiChip-icon': { fontSize: 28 } }) }} />
   );
 }
 
@@ -117,6 +115,7 @@ function Content() {
   const renderBoard = (kind) => {
     const isDay = kind === 'day';
     const title = isDay ? 'Tageswertung' : 'Jahreswertung';
+    // Die Ansicht steht in der Überschrift (es gibt keinen Seitenkopf mehr), wichtig bei „Wechselnd“
     const subtitle = isDay
       ? `seit ${period.dayStart ? timeHM(period.dayStart) : '06:00'} Uhr`
       : `seit ${period.yearStart ? dateDE(period.yearStart) : '01.01.'}`;
@@ -127,25 +126,15 @@ function Content() {
     const scope = isDay ? 'daily' : 'yearly';
     const m = view === 'count' ? 'count' : 'amount';
     return (
-      <Board key={kind} title={title} subtitle={subtitle} board={data[scope]?.[m]} mode={m.toUpperCase()}
+      <Board key={kind} title={`${title} · ${VIEW_LABELS[view === 'count' ? 'count' : 'amount']}`} subtitle={subtitle} board={data[scope]?.[m]} mode={m.toUpperCase()}
         marks={marks} marksKey={`${scope}.${m}`} now={now} size={size} fill={lg} minimal
-        columns={lg ? (single ? 3 : 2) : 1} podiumHeight={lg ? (hasGoals ? (single ? 240 : 178) : (single ? 320 : 270)) : 190} minRow={lg ? 34 : 36}
+        columns={lg ? (single ? 3 : 2) : 1} podiumHeight={lg ? (hasGoals ? (single ? 270 : 208) : (single ? 350 : 300)) : 190} minRow={lg ? 34 : 36}
         emptyText={isDay ? DAY_EMPTY : YEAR_EMPTY} />
     );
   };
 
-  const header = (
-    <Stack direction="row" alignItems="center" spacing={lg ? 3 : 1.5} sx={{ flexShrink: 0 }}>
-      <TrophyIcon sx={{ fontSize: lg ? 64 : 32, color: DISPLAY_COLORS.amber }} />
-      <Typography component="h1" sx={{ fontFamily: DISPLAY_FONTS.headline, fontWeight: 400, fontSize: lg ? '4.4rem' : '2rem', lineHeight: 1, letterSpacing: '0.02em', pt: lg ? 0.75 : 0.25 }}>
-        Clubscore
-      </Typography>
-      <Chip label={VIEW_LABELS[view] || 'Umsatz'} variant="outlined"
-        sx={lg ? { height: 44, fontSize: '1.4rem', fontWeight: 700, px: 1 } : { fontWeight: 700 }} />
-      <Box sx={{ flex: 1 }} />
-      <StatusChip hs={hs} lg={lg} />
-    </Stack>
-  );
+  // Kein Seitenkopf: jeder weiß, was der Bildschirm zeigt. Überschrift nur für Screenreader.
+  const srTitle = <Typography component="h1" sx={visuallyHidden}>Clubscore</Typography>;
 
   const body = hs.loading ? (
     <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: lg ? 0 : '60vh' }}>
@@ -172,8 +161,10 @@ function Content() {
       {lg ? (
         <Box sx={{ position: 'fixed', inset: 0, bgcolor: BG }}>
           <TvStage background={BG} fluid>
-            <Box sx={{ width: '100%', height: '100%', p: 3, display: 'flex', flexDirection: 'column', gap: 2, color: 'text.primary' }}>
-              {header}
+            <Box sx={{ position: 'relative', width: '100%', height: '100%', p: 3, display: 'flex', flexDirection: 'column', gap: 2, color: 'text.primary' }}>
+              {srTitle}
+              {/* schwebt oben rechts, kostet keine Zeile */}
+              <Box sx={{ position: 'absolute', top: 16, right: 24, zIndex: 2 }}><StatusChip hs={hs} lg /></Box>
               {body}
             </Box>
 
@@ -181,7 +172,8 @@ function Content() {
         </Box>
       ) : (
         <Box sx={{ minHeight: '100dvh', bgcolor: BG, px: 2, py: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-          {header}
+          {srTitle}
+          <StatusChip hs={hs} lg={false} />
           <RotateProgress active={rotating} cycle={cycle} seconds={seconds} />
           {body}
         </Box>

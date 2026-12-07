@@ -27,7 +27,7 @@ function Body({ display, canEdit, saving, error, onSave, onClose }) {
             {!canEdit && ' Nur Admin und Kasse können das ändern.'}
           </Alert>
           <Box>
-            <FormLabel component="legend">Ansicht</FormLabel>
+            <FormLabel component="legend">Ansicht auf allen Bildschirmen</FormLabel>
             <ToggleButtonGroup exclusive size="small" value={draft.view} disabled={!canEdit}
               onChange={(_, v) => v && set({ view: v })} sx={{ mt: 1, flexWrap: 'wrap', '& .MuiToggleButton-root': { textTransform: 'none', fontWeight: 700 } }}>
               {['amount', 'count', 'teams', 'rotate'].map((v) => <ToggleButton key={v} value={v}>{VIEW_LABELS[v]}</ToggleButton>)}

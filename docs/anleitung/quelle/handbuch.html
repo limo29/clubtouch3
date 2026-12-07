@@ -164,7 +164,7 @@ dl.faq dd { margin: 2px 0 0; max-width: 68ch; }
               <tr><td>Geschäftsjahr anlegen und abschließen</td><td class="c yes">ja</td><td class="c no">–</td><td class="c yes">ja</td></tr>
               <tr><td>Berichte: Monatsbericht, Kundenliste, Einnahmen &amp; Ausgaben</td><td class="c yes">ja</td><td class="c no">–</td><td class="c yes">ja</td></tr>
               <tr><td>Clubscore ansehen</td><td class="c yes">ja</td><td class="c yes">ja</td><td class="c yes">ja</td></tr>
-              <tr><td>Clubscore: Ansicht, Tagesziele, Einstellungen</td><td class="c yes">ja</td><td class="c yes">ja</td><td class="c no">nur lesen</td></tr>
+              <tr><td>Clubscore: Tagesziele, Einstellungen (Ansicht der Bildschirme)</td><td class="c yes">ja</td><td class="c yes">ja</td><td class="c no">nur lesen</td></tr>
               <tr><td>Clubscore: Jahr zurücksetzen</td><td class="c yes">ja</td><td class="c no">–</td><td class="c no">–</td></tr>
               <tr><td>Werbung (Folien)</td><td class="c yes">ja</td><td class="c yes">ja</td><td class="c no">–</td></tr>
               <tr><td>Bildschirm-Belegung (was auf welchem Monitor läuft)</td><td class="c yes">ja</td><td class="c yes">ja</td><td class="c no">nur lesen</td></tr>
@@ -399,7 +399,7 @@ dl.faq dd { margin: 2px 0 0; max-width: 68ch; }
       <section class="ch" id="clubscore">
         <h2>Clubscore</h2>
         <p class="lead"><span class="path">Menü → Clubscore</span> – die Rangliste, live, und alles, was die Clubscore-Bildschirme zeigen.</p>
-        <figure><div class="fr"><img src="img/clubscore.jpg" alt="Clubscore-Seite: oben die Leiste mit Live-Status, Bildschirm 1, Tagesziele, Einstellungen, Anzeige öffnen und Bildschirme, darunter die Ansicht auf allen Bildschirmen, Tagesziele und die Ranglisten"></div><figcaption>Oben die Leiste, darunter die Ansicht, die gerade auf allen Clubscore-Bildschirmen läuft.</figcaption></figure>
+        <figure><div class="fr"><img src="img/clubscore.jpg" alt="Clubscore-Seite: oben die Leiste mit Live-Status, Bildschirm 1, Tagesziele, Einstellungen, Anzeige öffnen und Bildschirme, darunter der Ansicht-Umschalter, Tagesziele und die Ranglisten"></div><figcaption>Oben die Leiste, darunter der Umschalter für die eigene Ansicht und daneben, was die Bildschirme gerade zeigen.</figcaption></figure>
         <ul>
           <li>Gezählt werden nur Artikel mit „Zählt für den Clubscore“ und nur Verkäufe, die nicht storniert sind.</li>
           <li>Die <b>Tageswertung</b> beginnt um 06:00 Uhr, die <b>Jahreswertung</b> am 1. Januar. Am Jahresanfang startet sie neu, das alte Jahr landet im Archiv.</li>
@@ -410,16 +410,17 @@ dl.faq dd { margin: 2px 0 0; max-width: 68ch; }
         <div class="tw"><table>
           <thead><tr><th>Knopf</th><th>Was er tut</th></tr></thead>
           <tbody>
-            <tr><td><b>Ansicht auf allen Bildschirmen</b><br>Umsatz · Anzahl · Teams · Wechselnd</td><td>Schaltet <b>sofort alle</b> Clubscore-Bildschirme um. „Wechselnd“ zeigt die Ansichten nacheinander.</td></tr>
+            <tr><td><b>Ansicht</b><br>Umsatz · Anzahl · Teams · Wechselnd</td><td>Schaltet <b>nur diese Seite</b> um, die Bildschirme über der Theke bleiben, wie sie sind. Daneben steht, was die Bildschirme zeigen; <b>Wie Bildschirme</b> stellt die eigene Ansicht zurück.</td></tr>
             <tr><td><b>Tagesziele</b></td><td>Höchstens sechs Ziele für den laufenden Tag, z. B. „2 Kisten Bier“ oder „300 € Umsatz“ – auch für ein Team. Vorlagen sparen Tipparbeit.</td></tr>
-            <tr><td><b>Einstellungen</b></td><td>Welche Ansichten beim Wechseln kommen und wie lange, ob Tag und Jahr oder nur eins von beiden, Laufband an oder aus. Gilt für alle Bildschirme.</td></tr>
+            <tr><td><b>Einstellungen</b></td><td><b>Ansicht auf allen Bildschirmen</b> (Umsatz, Anzahl, Teams oder Wechselnd), welche Ansichten beim Wechseln kommen und wie lange, ob Tag und Jahr oder nur eins von beiden, Laufband an oder aus. Gilt für alle Bildschirme.</td></tr>
             <tr><td><b>Anzeige öffnen</b></td><td>Zeigt den Clubscore in einem neuen Tab genau so, wie er auf dem Fernseher läuft.</td></tr>
             <tr><td><b>Bildschirme</b></td><td>Was auf welchem Monitor über der Theke läuft, und das Startskript für den Thekenrechner (Kapitel <a href="#bildschirme">Bildschirme über der Theke</a>).</td></tr>
             <tr><td><b>⋮</b></td><td>Selten gebraucht: <b>Archiv</b> der früheren Jahre und (nur Admin) <b>Jahr zurücksetzen</b> mit Rückfrage.</td></tr>
           </tbody>
         </table></div>
-        <div class="note"><b>Nur ansehen</b>Die Buchhaltung sieht den Clubscore, kann aber Ansicht, Ziele und Einstellungen nicht ändern.</div>
-        <figure><div class="fr"><img src="img/tv.jpg" alt="Clubscore auf dem Fernseher mit Tageswertung und Jahreswertung"></div><figcaption>So sieht es auf dem Fernseher aus: links der Tag (ab 06:00 Uhr), rechts das Jahr.</figcaption></figure>
+        <div class="note"><b>Nur ansehen</b>Die Buchhaltung sieht den Clubscore und kann die eigene Ansicht umschalten, aber Ziele und Einstellungen nicht ändern.</div>
+        <figure><div class="fr"><img src="img/tv.jpg" alt="Clubscore auf dem Fernseher mit Tageswertung und Jahreswertung"></div><figcaption>So sieht es auf dem Fernseher aus: links der Tag (ab 06:00 Uhr), rechts das Jahr. Ohne Kopfzeile, damit die Ranglisten den ganzen Platz bekommen; nur wenn die Verbindung weg ist, erscheint oben rechts ein gelber Hinweis.</figcaption></figure>
+        <p>In der Ansicht <b>Teams</b> zeigt jede Gruppe ihre Summe, den Schnitt pro Kopf, wie viele Mitglieder schon dabei sind („4 von 6 dabei“) und ihre drei besten Mitglieder.</p>
       </section>
 
       <section class="ch" id="werbung">

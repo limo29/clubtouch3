@@ -6,14 +6,34 @@ import { scoreText } from './format';
 import { num } from '../../utils/format';
 import { DisplayHeading } from '../display/StageChrome';
 
+/** Kurzname für die Top-3-Zeile: „Rosa Tal“ → „Rosa T.“; Spitznamen (ein Wort) bleiben unverändert */
+const shortName = (name) => {
+  const parts = String(name || '').trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
+};
+
+/** Infozeile unter dem Balken: Beteiligung und die besten Mitglieder, z. B. „4 von 6 dabei · Rosa 29,70 € · Clara 27,20 €“ */
+const teamInfo = (t, mode, topCount) => {
+  const heads = num(t.heads);
+  const members = t.memberCount ? `${heads} von ${t.memberCount} dabei` : `${heads} ${heads === 1 ? 'Kopf' : 'Köpfe'}`;
+  const top = (t.topMembers || (t.topMember ? [t.topMember] : [])).slice(0, topCount);
+  if (!top.length) return members;
+  const names = top.map((m) => (m.score !== undefined && topCount > 1 ? `${shortName(m.name)} ${scoreText(mode, m.score)}` : m.name));
+  return `${members} · ${topCount > 1 ? '' : 'Top: '}${names.join(' · ')}`;
+};
+
 /**
  * Team-Wertung: Balken je Gruppe in Gruppenfarbe, sortiert nach Summe, rechts Ø pro Kopf.
  * minimal=true (öffentliche Anzeige): ohne Rahmen und Symbol, Überschrift wie in Board.
+ * TV (lg + fill): die Teams teilen sich die Höhe (bis zu einer Obergrenze je Team), damit auch viele Teams
+ * ohne Abschneiden passen; die Infozeile zeigt Beteiligung und die Top 3. Ab 7 Teams kompakt ohne Infozeile.
  */
 function TeamBoard({ title, subtitle, board, mode, size = 'md', fill = true, emptyText, minimal = false }) {
   const lg = size === 'lg';
   const entries = [...(board?.entries || [])].sort((a, b) => num(b.total) - num(a.total));
   const max = Math.max(1, ...entries.map((e) => num(e.total)));
+  const share = lg && fill; // TV: Höhe teilen
+  const compact = share && entries.length > 6;
 
   return (
     <Card variant="outlined" component="section" aria-label={title}
@@ -44,18 +64,22 @@ function TeamBoard({ title, subtitle, board, mode, size = 'md', fill = true, emp
             </Typography>
           </Box>
         ) : (
-          <Stack spacing={lg ? 2.5 : 1.5} sx={{ flex: 1, minHeight: 0, overflowY: lg ? 'hidden' : 'auto', pr: lg ? 0 : 0.5 }} role="list">
+          <Stack spacing={share ? 0 : lg ? 2.5 : 1.5} sx={{ flex: 1, minHeight: 0, overflowY: lg ? 'hidden' : 'auto', pr: lg ? 0 : 0.5 }} role="list">
             {entries.map((t, i) => {
               const color = t.color || '#1976d2';
               const pct = Math.max(4, (num(t.total) / max) * 100);
               const hasHeads = num(t.heads) > 0 && t.perHead !== null && t.perHead !== undefined;
               return (
                 <Stack key={t.groupId} direction="row" alignItems="center" spacing={lg ? 2 : 1.25} role="listitem"
+                  sx={share ? {
+                    flex: '1 1 0', minHeight: 0, maxHeight: 150, overflow: 'hidden',
+                    borderBottom: '1px solid rgba(255,255,255,0.06)', '&:last-of-type': { borderBottom: 'none' },
+                  } : undefined}
                   aria-label={`${t.name}: ${scoreText(mode, t.total)}, pro Kopf ${hasHeads ? scoreText(mode, t.perHead) : 'keine Angabe'}`}>
                   <Typography sx={{ width: lg ? 36 : 20, textAlign: 'right', fontWeight: 900, color: 'text.secondary', fontSize: lg ? '1.6rem' : '0.95rem', flexShrink: 0 }}>
                     {t.rank ?? i + 1}
                   </Typography>
-                  <GroupBadge group={t} size={lg ? 64 : 36} />
+                  <GroupBadge group={t} size={lg ? (compact ? 44 : 60) : 36} />
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Stack direction="row" alignItems="baseline" justifyContent="space-between" spacing={1} sx={{ minWidth: 0 }}>
                       <Typography noWrap sx={{ fontWeight: 800, fontSize: lg ? '1.7rem' : '1rem', minWidth: 0 }}>{t.name}</Typography>
@@ -63,25 +87,32 @@ function TeamBoard({ title, subtitle, board, mode, size = 'md', fill = true, emp
                         {scoreText(mode, t.total)}
                       </Typography>
                     </Stack>
-                    <Box sx={{ height: lg ? 22 : 12, borderRadius: 99, bgcolor: 'action.hover', overflow: 'hidden', my: lg ? 0.75 : 0.5 }}>
+                    {/* schlank: wenig helle Fläche auf dem Fernseher */}
+                    <Box sx={{ height: lg ? (compact ? 8 : 14) : 12, borderRadius: 99, bgcolor: 'action.hover', overflow: 'hidden', my: lg ? 0.75 : 0.5 }}>
                       <Box sx={{
                         height: '100%', width: `${pct}%`, borderRadius: 99,
                         background: `linear-gradient(90deg, ${alpha(color, 0.65)}, ${color})`,
                         transition: 'width 0.8s ease', '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
                       }} />
                     </Box>
-                    <Typography noWrap color="text.secondary" sx={{ fontSize: lg ? '1.1rem' : '0.75rem' }}>
-                      {num(t.heads)} {num(t.heads) === 1 ? 'Kopf' : 'Köpfe'}{t.topMember?.name ? ` · Top: ${t.topMember.name}` : ''}
-                    </Typography>
+                    {!compact && (
+                      <Typography noWrap color="text.secondary" sx={{ fontSize: lg ? '1.1rem' : '0.75rem' }}>
+                        {teamInfo(t, mode, lg ? 3 : 1)}
+                      </Typography>
+                    )}
                   </Box>
-                  <Box sx={{ textAlign: 'right', flexShrink: 0, minWidth: lg ? 150 : 72 }}>
-                    <Typography sx={{ fontSize: lg ? '0.95rem' : '0.68rem', color: 'text.secondary', lineHeight: 1.2 }}>Ø pro Kopf</Typography>
+                  {/* kompakt (viele Teams): einzeilig, Chip neben dem Wert; „Ø pro Kopf“ steht dann nur in der Unterzeile */}
+                  <Box sx={{ textAlign: 'right', flexShrink: 0, minWidth: lg ? 120 : 72,
+                    ...(compact && { display: 'flex', flexDirection: 'row-reverse', alignItems: 'center', gap: 1 }) }}>
+                    {!compact && (
+                      <Typography sx={{ fontSize: lg ? '0.95rem' : '0.68rem', color: 'text.secondary', lineHeight: 1.2 }}>Ø pro Kopf</Typography>
+                    )}
                     <Typography sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', fontSize: lg ? '1.5rem' : '0.95rem' }}>
                       {hasHeads ? scoreText(mode, t.perHead) : '–'}
                     </Typography>
                     {t.perHeadRank === 1 && (
                       <Chip size="small" label="Ø-Sieger" color="warning"
-                        sx={{ fontWeight: 800, height: lg ? 28 : 20, fontSize: lg ? '0.95rem' : '0.68rem', mt: 0.25 }} />
+                        sx={{ fontWeight: 800, height: lg ? 28 : 20, fontSize: lg ? '0.95rem' : '0.68rem', mt: compact ? 0 : 0.25 }} />
                     )}
                   </Box>
                 </Stack>
