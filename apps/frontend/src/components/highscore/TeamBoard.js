@@ -5,28 +5,36 @@ import GroupBadge from '../customers/GroupBadge';
 import { scoreText } from './format';
 import { num } from '../../utils/format';
 import { DisplayHeading } from '../display/StageChrome';
-import { flashLayerSx } from './RankRow';
+import { FLASH_ABOVE_SX, flashLayerSx } from './RankRow';
 import { FLASH_MS } from './useRankChanges';
 import useFlip from './useFlip';
 
 /**
- * Welches Team hat gerade gekauft? Wie bei den Einzelzeilen nur, wenn sich genau eine Team-Summe ändert
- * (ein Kauf/Storno); Sammeländerungen und ein neuer Zeitraum setzen nur die Basis. → { id, at } für FLASH_MS.
+ * Welche Teams haben gerade gekauft? Wie bei den Einzelzeilen nur, wenn sich genau eine Team-Summe ändert
+ * (ein Kauf/Storno), außer allowBulk (Stand nach einer Einblendung: alle geänderten Teams). Sammeländerungen
+ * und ein neuer Zeitraum setzen nur die Basis. → { ids: Set, at } für FLASH_MS ab `at`.
  */
-function useTeamFlash(board) {
+function useTeamFlash(board, allowBulk) {
   const prev = useRef(null);
+  const bulkRef = useRef(false);
+  bulkRef.current = allowBulk;
   const [flash, setFlash] = useState(null);
   useEffect(() => {
     const entries = board?.entries || [];
     const before = prev.current;
     prev.current = { startDate: board?.startDate || null, totals: new Map(entries.map((t) => [t.groupId, num(t.total)])) };
-    if (!before || before.startDate !== (board?.startDate || null)) return undefined;
+    if (!before || before.startDate !== (board?.startDate || null)) return;
     const changed = entries.filter((t) => before.totals.get(t.groupId) !== num(t.total));
-    if (changed.length !== 1) return undefined;
-    setFlash({ id: changed[0].groupId, at: Date.now() });
-    const timer = setTimeout(() => setFlash(null), FLASH_MS);
-    return () => clearTimeout(timer);
+    if (changed.length === 1 || (changed.length > 1 && bulkRef.current)) {
+      setFlash({ ids: new Set(changed.map((t) => t.groupId)), at: Date.now() });
+    }
   }, [board]);
+  // Ablauf unabhängig von weiteren Updates: endet sicher FLASH_MS nach dem Start
+  useEffect(() => {
+    if (!flash) return undefined;
+    const t = setTimeout(() => setFlash(null), Math.max(0, flash.at + FLASH_MS - Date.now()));
+    return () => clearTimeout(t);
+  }, [flash]);
   return flash;
 }
 
@@ -52,13 +60,13 @@ const teamInfo = (t, mode, topCount) => {
  * TV (lg + fill): die Teams teilen sich die Höhe (bis zu einer Obergrenze je Team), damit auch viele Teams
  * ohne Abschneiden passen; die Infozeile zeigt Beteiligung und die Top 3. Ab 7 Teams kompakt ohne Infozeile.
  */
-function TeamBoard({ title, subtitle, board, mode, size = 'md', fill = true, emptyText, minimal = false }) {
+function TeamBoard({ title, subtitle, board, mode, size = 'md', fill = true, emptyText, minimal = false, allowBulk = false }) {
   const lg = size === 'lg';
   const entries = [...(board?.entries || [])].sort((a, b) => num(b.total) - num(a.total));
   const max = Math.max(1, ...entries.map((e) => num(e.total)));
   const share = lg && fill; // TV: Höhe teilen
   const compact = share && entries.length > 6;
-  const flash = useTeamFlash(board);
+  const flash = useTeamFlash(board, allowBulk);
   const listRef = useRef(null);
   useFlip(listRef, entries.map((t) => t.groupId)); // überholende Teams gleiten an ihren neuen Platz
 
@@ -99,7 +107,7 @@ function TeamBoard({ title, subtitle, board, mode, size = 'md', fill = true, emp
               return (
                 <Stack key={t.groupId} data-flip={t.groupId} direction="row" alignItems="center" spacing={lg ? 2 : 1.25} role="listitem"
                   sx={{
-                    position: 'relative', borderRadius: 1,
+                    position: 'relative', isolation: 'isolate', borderRadius: 1, ...FLASH_ABOVE_SX,
                     ...(share && {
                       flex: '1 1 0', minHeight: 0, maxHeight: 150, overflow: 'hidden',
                       borderBottom: '1px solid rgba(255,255,255,0.06)', '&:last-of-type': { borderBottom: 'none' },
@@ -148,7 +156,7 @@ function TeamBoard({ title, subtitle, board, mode, size = 'md', fill = true, emp
                     )}
                   </Box>
                   {/* Leuchtebene als letztes Kind: Stack-Abstände (Margin) treffen sonst den Inhalt */}
-                  {flash?.id === t.groupId && <Box key={flash.at} aria-hidden sx={{ ...flashLayerSx, margin: '0 !important' }} />}
+                  {flash?.ids.has(t.groupId) && <Box key={flash.at} className="hs-flash" aria-hidden sx={{ ...flashLayerSx, margin: '0 !important' }} />}
                 </Stack>
               );
             })}

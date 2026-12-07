@@ -86,13 +86,13 @@ function Content() {
   const display = useEffectiveDisplay(hs.display);
   const now = useNow(15000);
   const { view, rotating, cycle, seconds } = useRotatingView(display);
-  const { overlay, dismissOverlay, tickerEvents } = useClubscoreEvents(hs.data.events, {
+  const { overlay, dismissOverlay, tickerEvents, holding } = useClubscoreEvents(hs.data.events, {
     dayStart: hs.data.period?.dayStart,
     enabled: !hs.loading && !!hs.lastUpdated,
   });
   // während einer Einblendung den Stand davor zeigen, damit Aufleuchten/Gleiten danach sichtbar sind
-  const data = useHeldData(hs.data, overlay);
-  const marks = useRankChanges(data);
+  const { data, released } = useHeldData(hs.data, holding);
+  const marks = useRankChanges(data, { allowBulk: released });
   const fs = useFullscreen({ alwaysAutoHide: true });
   useWakeLock();
 
@@ -123,12 +123,13 @@ function Content() {
       : `seit ${period.yearStart ? dateDE(period.yearStart) : '01.01.'}`;
     if (view === 'teams') {
       const tb = isDay ? data.teams?.daily?.amount : data.teams?.yearly?.amount;
-      return <TeamBoard key={kind} title={`${title} · Teams`} subtitle={subtitle} board={tb} mode="AMOUNT" size={size} fill={lg} emptyText={TEAM_EMPTY} minimal />;
+      return <TeamBoard key={kind} title={`${title} · Teams`} subtitle={subtitle} board={tb} mode="AMOUNT" size={size} fill={lg} emptyText={TEAM_EMPTY} minimal allowBulk={released} />;
     }
     const scope = isDay ? 'daily' : 'yearly';
     const m = view === 'count' ? 'count' : 'amount';
+    // key mit Ansicht: beim Wechsel Umsatz ↔ Anzahl neu aufbauen, sonst „gleitet“ die ganze Liste
     return (
-      <Board key={kind} title={`${title} · ${VIEW_LABELS[view === 'count' ? 'count' : 'amount']}`} subtitle={subtitle} board={data[scope]?.[m]} mode={m.toUpperCase()}
+      <Board key={`${kind}-${m}`} title={`${title} · ${VIEW_LABELS[view === 'count' ? 'count' : 'amount']}`} subtitle={subtitle} board={data[scope]?.[m]} mode={m.toUpperCase()}
         marks={marks} marksKey={`${scope}.${m}`} now={now} size={size} fill={lg} minimal
         columns={lg ? (single ? 3 : 2) : 1} podiumHeight={lg ? (hasGoals ? (single ? 270 : 208) : (single ? 350 : 300)) : 190} minRow={lg ? 34 : 36}
         emptyText={isDay ? DAY_EMPTY : YEAR_EMPTY} />

@@ -72,7 +72,7 @@ function PodiumItem({ entry, idx, baseHeight, mode, change, gap, lg }) {
         display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
       }}>
         {/* gerade gekauft: Sockel leuchtet wie die Zeilen kurz grün auf */}
-        {change?.flash && <Box key={change.flash} aria-hidden sx={{ ...flashLayerSx, borderRadius: 0, boxShadow: 'inset 0 0 0 3px #00e676' }} />}
+        {change?.flash && <Box key={change.flash} className="hs-flash" aria-hidden sx={{ ...flashLayerSx, borderRadius: 0, boxShadow: 'inset 0 0 0 3px #00e676' }} />}
         <Typography sx={{ position: 'relative', fontFamily: DISPLAY_FONTS.headline, fontWeight: 400, lineHeight: 1,
           color: (t) => (t.palette.mode === 'dark' ? color : darken(color, 0.35)),
           fontSize: `${Math.max(16, Math.min(lg ? 96 : 52, Math.round(baseHeight * 0.85)))}px` }}>

@@ -5,6 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
  * - dedupliziert über id; beim ersten Laden gilt alles als gesehen (kein Overlay für alte Meldungen)
  * - level 'big' → Overlay-Warteschlange, mindestens MIN_GAP_MS zwischen zwei Overlays, „Ziel erreicht“ zuerst
  * - alle Meldungen des laufenden Geschäftstags → Laufband (tickerEvents)
+ * - holding: true ab dem Render, in dem ein neues großes Ereignis in den Daten auftaucht (im Render berechnet,
+ *   damit die Ranglisten schon dort den Stand davor festhalten), bis zur ersten Einblendung danach und während
+ *   einer Einblendung. Zwischen zwei Einblendungen (Mindestabstand) nicht – sonst stünde die Anzeige halbe Minuten still.
  */
 const MIN_GAP_MS = 20000;
 const PRIORITY = { GOAL_REACHED: 0, NEW_LEADER_YEAR: 1, NEW_LEADER_DAY: 2, TEAM_LEAD_DAY: 3 };
@@ -15,6 +18,7 @@ export function useClubscoreEvents(events, { dayStart, enabled = true } = {}) {
   const initRef = useRef(false);
   const queueRef = useRef([]);
   const lastShownRef = useRef(0);
+  const awaitingRef = useRef(false); // neues großes Ereignis da, aber noch keine Einblendung seitdem
   const [queueVersion, setQueueVersion] = useState(0);
   const [overlay, setOverlay] = useState(null);
 
@@ -33,6 +37,7 @@ export function useClubscoreEvents(events, { dayStart, enabled = true } = {}) {
     const big = fresh.filter((e) => e.level === 'big');
     if (!big.length) return;
     // älteste zuerst, bei gleicher Priorität chronologisch
+    awaitingRef.current = true;
     queueRef.current = [...queueRef.current, ...big.reverse()]
       .sort((a, b) => prio(a) - prio(b) || new Date(a.at) - new Date(b.at));
     setQueueVersion((v) => v + 1);
@@ -46,6 +51,7 @@ export function useClubscoreEvents(events, { dayStart, enabled = true } = {}) {
       const next = queueRef.current.shift();
       if (next) {
         lastShownRef.current = Date.now();
+        awaitingRef.current = false;
         setOverlay(next);
       }
     }, wait);
@@ -63,7 +69,11 @@ export function useClubscoreEvents(events, { dayStart, enabled = true } = {}) {
     return list.filter((e) => e && e.text && (!from || new Date(e.at).getTime() >= from));
   }, [events, dayStart]);
 
-  return { overlay, dismissOverlay, tickerEvents };
+  const pendingBig = enabled && initRef.current && Array.isArray(events)
+    && events.some((e) => e && e.id && e.level === 'big' && !seenRef.current.has(e.id));
+  const holding = !!overlay || awaitingRef.current || pendingBig;
+
+  return { overlay, dismissOverlay, tickerEvents, holding };
 }
 
 export default useClubscoreEvents;

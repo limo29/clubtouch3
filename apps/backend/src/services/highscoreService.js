@@ -255,14 +255,16 @@ class HighscoreService {
     let rank = 0;
     let prevScore = null;
     let aboveScore = null; // Wert der nächstbesseren Rang-Gruppe
+    let aboveRank = null;  // deren Rang (bei Gleichstand nicht einfach rank - 1: 1, 1, 3)
     return sorted.map((r, i) => {
       const score = r[key];
       if (score !== prevScore) {
         aboveScore = prevScore;
+        aboveRank = prevScore === null ? null : rank;
         rank = i + 1;
         prevScore = score;
       }
-      return { row: r, rank, score, gapToPrev: aboveScore === null ? null : round2(aboveScore - score) };
+      return { row: r, rank, score, gapToPrev: aboveScore === null ? null : round2(aboveScore - score), prevRank: aboveRank };
     });
   }
 
@@ -371,6 +373,24 @@ class HighscoreService {
     return all[type === 'YEARLY' ? 'yearly' : 'daily'][mode === 'COUNT' ? 'count' : 'amount'];
   }
 
+  /**
+   * Eigener Platz nach Umsatz für Tag und Jahr (Kontostand-Abfrage, auch jenseits der Top 20).
+   * Nutzt die Rohdaten der zwischengespeicherten Boards (5 s), damit eine Abfrage keine eigene
+   * Jahresrechnung startet. → { DAILY, YEARLY } je { rank, prevRank, score, gapToPrev, participants } | null.
+   */
+  async getCustomerStanding(customerId) {
+    await this.getAllBoards();
+    const rows = this._scoreRows || {};
+    const pick = (type) => {
+      const ranked = this._rankCustomers(rows[type] || [], 'AMOUNT');
+      const hit = ranked.find((r) => r.row.customerId === customerId);
+      return hit
+        ? { rank: hit.rank, prevRank: hit.prevRank, score: hit.score, gapToPrev: hit.gapToPrev, participants: ranked.length }
+        : null;
+    };
+    return { DAILY: pick('DAILY'), YEARLY: pick('YEARLY') };
+  }
+
   async getCustomerPosition(customerId, type = 'DAILY', mode = 'AMOUNT') {
     if (!['DAILY', 'YEARLY'].includes(type)) throw new Error('Ungültiger Typ');
     if (!['AMOUNT', 'COUNT'].includes(mode)) throw new Error('Ungültiger Modus');
@@ -390,6 +410,7 @@ class HighscoreService {
       mode,
       score: hit.score,
       rank: hit.rank,
+      prevRank: hit.prevRank,
       gapToPrev: hit.gapToPrev,
       participants: ranked.length,
     };
@@ -459,6 +480,8 @@ class HighscoreService {
       this._goalsProgress(ctx),
       this._stats(ctx),
     ]);
+    // Rohdaten aller Kunden (nicht nur Top 20) für getCustomerStanding – gleicher Stand wie die Boards
+    this._scoreRows = { DAILY: dayRows, YEARLY: yearRows };
     const day = this._boardsForPeriod(ctx, dayRows, 'DAILY', ctx.starts.DAILY);
     const year = this._boardsForPeriod(ctx, yearRows, 'YEARLY', ctx.starts.YEARLY);
 

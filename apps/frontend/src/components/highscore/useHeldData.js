@@ -1,16 +1,28 @@
 import { useRef } from 'react';
 
 /**
- * Hält den Stand VOR einem großen Ereignis fest, solange dessen Einblendung läuft (GoalOverlay, 6 s).
- * Ohne das liefen Aufleuchten und Gleiten der Ranglisten unter der Einblendung ab und wären nie zu sehen;
- * so übernehmen Ranglisten und Ziele den neuen Stand erst danach – sichtbar mit Aufleuchten und Gleiten.
+ * Hält den angezeigten Stand fest, solange ein großes Ereignis ansteht oder eingeblendet wird (holding aus
+ * useClubscoreEvents, im selben Render wie die neuen Daten bekannt). Ohne das liefen Aufleuchten und Gleiten
+ * unter der Einblendung ab; so übernehmen Ranglisten und Ziele den neuen Stand erst danach, sichtbar.
  * Die Ereignisse selbst kommen weiter aus den Live-Daten (sonst gäbe es keine Einblendung).
+ *
+ * → { data, released }: released ist true für den Stand, mit dem ein Festhalten endet. Er kann mehrere
+ * Käufe auf einmal enthalten (alles während der Einblendung), useRankChanges/TeamBoard markieren dann alle.
+ * Idempotent je Render (StrictMode rendert doppelt): alles hängt an der Identität der Daten.
  */
-export default function useHeldData(data, overlay) {
-  const hist = useRef({ prev: data, cur: data });
-  if (hist.current.cur !== data) hist.current = { prev: hist.current.cur, cur: data };
-  const held = useRef(null);
-  if (!overlay) held.current = null;
-  else if (!held.current) held.current = hist.current.prev; // Stand vor dem auslösenden Update
-  return held.current || data;
+export default function useHeldData(data, holding) {
+  const shown = useRef(data);     // zuletzt angezeigter Stand
+  const frozen = useRef(null);    // festgehaltener Stand
+  const releasedData = useRef(null);
+  let out;
+  if (holding) {
+    if (!frozen.current) frozen.current = shown.current;
+    out = frozen.current;
+  } else {
+    if (frozen.current) releasedData.current = data;
+    frozen.current = null;
+    out = data;
+  }
+  shown.current = out;
+  return { data: out, released: out === releasedData.current };
 }

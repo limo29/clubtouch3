@@ -58,13 +58,13 @@ export default function Highscore() {
   const shownView = localView ?? display.view;
   const viewDisplay = useMemo(() => ({ ...display, view: shownView }), [display, shownView]);
   const { view, rotating, cycle, seconds } = useRotatingView(viewDisplay);
-  const { overlay, dismissOverlay, tickerEvents } = useClubscoreEvents(liveData.events, {
+  const { overlay, dismissOverlay, tickerEvents, holding } = useClubscoreEvents(liveData.events, {
     dayStart: liveData.period?.dayStart,
     enabled: !hs.loading && !!hs.lastUpdated,
   });
   // während einer Einblendung den Stand davor zeigen (wie auf dem TV); Dialoge arbeiten mit den Live-Daten
-  const data = useHeldData(liveData, overlay);
-  const marks = useRankChanges(data);
+  const { data, released } = useHeldData(liveData, holding);
+  const marks = useRankChanges(data, { allowBulk: released });
 
   const [dialog, setDialog] = useState(null); // 'goals' | 'display' | 'archive' | 'reset'
   const [menuOpen, setMenuOpen] = useState(false);
@@ -121,14 +121,14 @@ export default function Highscore() {
     if (view === 'teams') {
       const tb = isDay ? data.teams?.daily?.amount : data.teams?.yearly?.amount;
       return (
-        <TeamBoard key={kind} title={`${title} · Teams`} subtitle={subtitle} board={tb} mode="AMOUNT"
+        <TeamBoard key={kind} title={`${title} · Teams`} subtitle={subtitle} board={tb} mode="AMOUNT" allowBulk={released}
           fill={fill} emptyText={TEAM_EMPTY} />
       );
     }
     const scope = isDay ? 'daily' : 'yearly';
     const key = `${scope}.${view === 'count' ? 'count' : 'amount'}`;
     return (
-      <Board key={kind} title={title} subtitle={subtitle} board={data[scope]?.[view === 'count' ? 'count' : 'amount']}
+      <Board key={`${kind}-${view === 'count' ? 'count' : 'amount'}`} title={title} subtitle={subtitle} board={data[scope]?.[view === 'count' ? 'count' : 'amount']}
         mode={mode} marks={marks} marksKey={key} now={now} fill={fill}
         columns={single ? 3 : 2} podiumHeight={single ? 200 : 160} minRow={30} dense={fill} emptyText={isDay ? DAY_EMPTY : YEAR_EMPTY} />
     );

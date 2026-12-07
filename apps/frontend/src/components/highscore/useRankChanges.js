@@ -8,13 +8,16 @@ import { useEffect, useRef, useState } from 'react';
  * Markiert wird nur, was nach einem einzelnen Kauf (oder Storno) aussieht: dabei ändert sich genau EIN Wert.
  * Ändern sich mehrere auf einmal (Artikel zählt neu/nicht mehr, Kunde wieder eingeblendet, Nachholen nach einer
  * Verbindungspause, Jahres-Reset), gilt der neue Stand nur als Basis – sonst stünde auf einen Schlag überall NEU/▲▼.
+ * allowBulk: der Stand nach einer Einblendung (useHeldData.released) – dort sind mehrere Käufe auf einmal echt.
  */
 export const RANK_MARK_MS = 120000;
 export const FLASH_MS = 6000;
 
 const KEYS = [['daily', 'amount'], ['daily', 'count'], ['yearly', 'amount'], ['yearly', 'count']];
 
-export function useRankChanges(data) {
+export function useRankChanges(data, { allowBulk = false } = {}) {
+  const bulkRef = useRef(false);
+  bulkRef.current = allowBulk; // im Effekt gelesen, nicht als Abhängigkeit (sonst Neuberechnung ohne neue Daten)
   const prevRef = useRef({});   // key → { startDate, byId: Map(customerId → {rank, score}) }
   const marksRef = useRef({});  // key → Map(customerId → mark)
   const [marks, setMarks] = useState({});
@@ -35,7 +38,7 @@ export function useRankChanges(data) {
           const before = prev.byId.get(e.customerId);
           return !before || Number(before.score) !== Number(e.score);
         }).length;
-        if (changed > 1) samePeriod = false;
+        if (changed > 1 && !bulkRef.current) samePeriod = false;
       }
       entries.forEach((e) => {
         const id = e.customerId;

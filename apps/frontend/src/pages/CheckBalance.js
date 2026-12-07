@@ -17,7 +17,8 @@ function StandingTile({ label, s }) {
     const lines = !s
         ? ['noch nicht dabei']
         : [s.rank === 1 ? `vorne mit ${money(s.score)}` : money(s.score),
-            s.rank > 1 && s.gapToPrev ? `${money(s.gapToPrev)} bis Platz ${s.rank - 1}` : null].filter(Boolean);
+            // prevRank: bei Gleichstand (1, 1, 3) liegt der nächstbessere Platz nicht bei rank - 1
+            s.rank > 1 && s.gapToPrev ? `${money(s.gapToPrev)} bis Platz ${s.prevRank ?? s.rank - 1}` : null].filter(Boolean);
     return (
         <Box sx={{ flex: 1, minWidth: 0, p: 1.5, borderRadius: 2, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
             <Typography variant="caption" color="text.secondary">{label}</Typography>

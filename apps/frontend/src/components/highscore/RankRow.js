@@ -11,8 +11,11 @@ export const flashAnim = keyframes`
   60% { opacity: 0.7; }
   100% { opacity: 0; }
 `;
+// Liegt HINTER dem Inhalt (zIndex 0); die Zeile hebt ihren übrigen Inhalt mit FLASH_ABOVE_SX darüber,
+// sonst tönt die grüne Fläche Name und Betrag mit ein.
+export const FLASH_ABOVE_SX = { '& > :not(.hs-flash)': { position: 'relative', zIndex: 1 } };
 export const flashLayerSx = {
-  position: 'absolute', inset: 0, pointerEvents: 'none', borderRadius: 'inherit',
+  position: 'absolute', inset: 0, zIndex: 0, pointerEvents: 'none', borderRadius: 'inherit',
   background: 'linear-gradient(90deg, rgba(0, 230, 118, 0.32) 0%, rgba(0, 230, 118, 0.10) 70%, rgba(0, 230, 118, 0.04) 100%)',
   boxShadow: 'inset 4px 0 0 #00e676',
   animation: `${flashAnim} 6s ease-out forwards`,
@@ -66,14 +69,14 @@ function RankRow({ entry, mode, change, gap, size = 'md', dense = false }) {
     <Box
       data-flip={entry.customerId}
       sx={{
-        position: 'relative',
+        position: 'relative', isolation: 'isolate', ...FLASH_ABOVE_SX,
         display: 'flex', alignItems: 'center', gap: lg ? 1.5 : 1,
         px: lg ? 2 : 1, py: lg ? 0 : 0.5, minHeight: 0, height: lg || dense ? '100%' : 'auto',
         ...(lg && { containerType: 'size' }),
         borderBottom: '1px solid', borderColor: lg ? 'rgba(255,255,255,0.06)' : 'divider', borderRadius: 1,
       }}
     >
-      {change?.flash && <Box key={change.flash} aria-hidden sx={flashLayerSx} />}
+      {change?.flash && <Box key={change.flash} className="hs-flash" aria-hidden sx={flashLayerSx} />}
       <Box sx={{
         width: lg ? LG.circle : 28, height: lg ? LG.circle : 28, flexShrink: 0, borderRadius: '50%', bgcolor: 'action.hover',
         display: 'flex', alignItems: 'center', justifyContent: 'center',

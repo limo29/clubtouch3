@@ -14,18 +14,15 @@ const MAX_PIN_FAILS = 10;
 
 /**
  * Eigener Clubscore-Platz (nach Umsatz) für die Kontostand-Abfrage – auch jenseits der Top 20, die der
- * Fernseher zeigt. { day, year } je { rank, score, gapToPrev, participants } oder null (noch nichts gekauft).
+ * Fernseher zeigt. { day, year } je { rank, prevRank, score, gapToPrev, participants } oder null (noch nichts
+ * gekauft). Aus dem 5-s-Zwischenspeicher der Boards, also keine eigene Jahresrechnung je Abfrage.
  * Ausgeblendete Kunden und Fehler: null (der Kontostand kommt trotzdem).
  */
-async function clubscoreStanding(customerId) {
+async function clubscoreStanding(customer) {
+    if (!customer.active) return null;
     try {
-        const [day, year] = await Promise.all([
-            highscoreService.getCustomerPosition(customerId, 'DAILY', 'AMOUNT'),
-            highscoreService.getCustomerPosition(customerId, 'YEARLY', 'AMOUNT'),
-        ]);
-        if (day?.hidden || year?.hidden) return null;
-        const pick = (p) => (p ? { rank: p.rank, score: p.score, gapToPrev: p.gapToPrev, participants: p.participants } : null);
-        return { day: pick(day), year: pick(year) };
+        const s = await highscoreService.getCustomerStanding(customer.id);
+        return { day: s.DAILY, year: s.YEARLY };
     } catch (err) {
         console.error('Clubscore-Platz für Kontostand fehlgeschlagen:', err);
         return null;
@@ -133,6 +130,7 @@ class PublicController {
                     id: true,
                     name: true,
                     balance: true,
+                    active: true,
                     // alle Buchungsarten, auch die REFUND-Gegenbuchung eines Stornos
                     transactions: {
                         take: HISTORY_LIMIT,
@@ -182,7 +180,7 @@ class PublicController {
                 name: customer.name,
                 balance: customer.balance,
                 history,
-                clubscore: await clubscoreStanding(customer.id)
+                clubscore: await clubscoreStanding(customer)
             });
         } catch (error) {
             console.error(error);
