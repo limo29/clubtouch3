@@ -33,6 +33,9 @@ const KIND_LABEL = {
   TOPUP_TRANSFER: 'Aufladung',
   INVOICE_PAID: 'Kundenrechnung',
   PURCHASE_TRANSFER: 'Einkauf',
+  CARD: 'Karte',
+  CARD_FEE: 'Gebühr',
+  CARD_CASHOUT: 'Bargeld per Karte',
 };
 
 function Row({ label, value, strong, color, rule, indent, compact }) {
@@ -73,6 +76,7 @@ export default function BankReconciliation({ data, actual, compact = false, load
           <Row compact={compact} indent label={`+ Aufladungen per Überweisung (${cnt(inf.topUpsTransfer)})`} value={money(tot(inf.topUpsTransfer))} color="success.main" />
           <Row compact={compact} indent label={`+ Bezahlte Kundenrechnungen per Überweisung (${cnt(inf.invoicesPaid)})`} value={money(tot(inf.invoicesPaid))} color="success.main" />
           {cnt(inf.cardPayments) > 0 && <Row compact={compact} indent label={`+ Kartenzahlungen SumUp (${cnt(inf.cardPayments)})`} value={money(tot(inf.cardPayments))} color="success.main" />}
+          {cnt(inf.cardCashouts) > 0 && <Row compact={compact} indent label={`+ Bargeldauszahlungen per Karte SumUp (${cnt(inf.cardCashouts)})`} value={money(tot(inf.cardCashouts))} color="success.main" />}
           {tot(outf.cardFees) > 0 && <Row compact={compact} indent label={`− SumUp-Gebühren ${String(outf.cardFees.percent).replace('.', ',')} % (geschätzt)`} value={money(-tot(outf.cardFees))} color="error.main" />}
           <Row compact={compact} indent label={`− Einkäufe per Überweisung (${cnt(outf.purchasesTransfer)})`} value={money(-tot(outf.purchasesTransfer))} color="error.main" />
           <Row compact={compact} indent label={`− Abhebungen für die Kasse (${cnt(outf.bankWithdrawals)})`} value={money(-tot(outf.bankWithdrawals))} color="error.main" />

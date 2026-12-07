@@ -3,6 +3,7 @@
  * Leiste (sticky): Zeitraum-Chips (Heute · 7 Tage · 30 Tage · Alles · Zeitraum…) und Art-Chips (Bar · Kundenkonto · Auf den Wirt · Storniert).
  * Ein aktiver Chip lässt sich abwählen. Zeile antippen öffnet die Details, dort auch „Stornieren“.
  * Kontoaufladungen (eigene Tabelle, kein Umsatz) stehen mit in der Liste; antippen öffnet ihre Details.
+ * Ebenso Bargeldauszahlungen per Karte (Kassenbewegung CARD_CASHOUT, kein Umsatz); Storno wie unter Kasse & Bank.
  * Übernahme-Buchungen aus Clubtouch 2.0 nur über den Chip „Übernahme“.
  */
 import React, { useMemo, useState } from 'react';
@@ -54,6 +55,7 @@ const KINDS = [
   { key: 'OWNER_USE', label: 'Auf den Wirt', test: (t) => t.type === 'OWNER_USE' },
   { key: 'EXPIRED', label: 'Bruch', test: (t) => t.type === 'EXPIRED' },
   { key: 'TOPUP', label: 'Aufladung', test: (t) => t.type === 'TOPUP' && t.method !== 'MIGRATION' },
+  { key: 'CASHOUT', label: 'Bargeld per Karte', test: (t) => t.type === 'CASHOUT', hideEmpty: true },
   { key: 'CANCELLED', label: 'Storniert', test: (t) => t.cancelled || t.type === 'REFUND' || (t.type === 'TOPUP' && t.storno), color: 'error' },
   { key: 'MIGRATION', label: 'Übernahme', test: (t) => t.type === 'TOPUP' && t.method === 'MIGRATION', hideEmpty: true },
 ];
@@ -71,8 +73,13 @@ const fromTopUp = (u) => ({
   ...u, type: 'TOPUP', storno: String(u.reference || '').startsWith('STORNO:'),
 });
 
+/** Bargeldauszahlung per Karte (Kassenbewegung) in dieselbe Form bringen; Zeitpunkt = fachliches Datum */
+const fromCashout = (m) => ({ ...m, type: 'CASHOUT', createdAt: m.occurredAt });
+const CASHOUT_TEXT = 'Karte → Bar';
+
 /** Darstellung je Buchung: Symbol, Titel, Farbe des Betrags */
 const describe = (t) => {
+  if (t.type === 'CASHOUT') return { Icon: CreditCard, title: 'Bargeld per Karte', who: 'Bargeldauszahlung' };
   if (t.type === 'TOPUP') {
     if (t.storno) return { Icon: Undo, title: 'Storno einer Aufladung', who: t.customer?.name || 'Kunde' };
     const k = TOPUP_KIND[t.method] || TOPUP_KIND.CASH;
@@ -86,6 +93,7 @@ const describe = (t) => {
   return { Icon: AttachMoney, title: 'Bar', who: t.customer?.name || 'Bar' };
 };
 const itemsText = (t, max = 3) => {
+  if (t.type === 'CASHOUT') return [CASHOUT_TEXT, t.note].filter(Boolean).join(' · ');
   if (t.type === 'TOPUP') {
     const ref = t.storno ? '' : String(t.reference || '').replace(/^Übernahme Clubtouch 2\.0 /, 'Altsystem ');
     return [describe(t).title, ref].filter(Boolean).join(' · ');
@@ -110,7 +118,9 @@ function Row({ t, onOpen, compact }) {
   const d = describe(t);
   const crossed = t.cancelled;
   const isTopUp = t.type === 'TOPUP';
-  const amount = isTopUp ? num(t.amount) : t.type === 'REFUND' ? -Math.abs(num(t.totalAmount)) : num(t.totalAmount);
+  const isCashout = t.type === 'CASHOUT';
+  // Auszahlung: aus Sicht der Kasse negativ
+  const amount = isTopUp ? num(t.amount) : isCashout ? -num(t.amount) : t.type === 'REFUND' ? -Math.abs(num(t.totalAmount)) : num(t.totalAmount);
   const amountColor = crossed ? 'text.disabled'
     : isTopUp ? (amount < 0 ? 'error.main' : 'success.main')
     : t.type === 'REFUND' ? 'error.main' : t.type === 'SALE' ? 'text.primary' : 'text.secondary';
@@ -147,7 +157,7 @@ function Row({ t, onOpen, compact }) {
           <Typography variant="body2" color="text.secondary" noWrap>{[d.title !== d.who && d.title, t.user?.name].filter(Boolean).join(' · ') || ' '}</Typography>
         </Box>
       </Stack>
-      <Typography noWrap color={crossed || isTopUp ? 'text.secondary' : 'text.primary'}>
+      <Typography noWrap color={crossed || isTopUp || isCashout ? 'text.secondary' : 'text.primary'}>
         {isTopUp ? (t.storno ? 'Gegenbuchung' : String(t.reference || '').replace(/^Übernahme Clubtouch 2\.0 /, 'Altsystem ') || '–') : itemsText(t)}
       </Typography>
       <Typography fontWeight={800} sx={{ textAlign: 'right', color: amountColor, textDecoration: crossed ? 'line-through' : 'none' }}>{shown}</Typography>
@@ -172,11 +182,14 @@ export default function Transactions() {
   const [topUp, setTopUp] = useState(null); // gewählte Aufladung (Detail-Fenster)
   const [confirmTopUpCancel, setConfirmTopUpCancel] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cashout, setCashout] = useState(null); // gewählte Bargeldauszahlung
+  const [confirmCashoutCancel, setConfirmCashoutCancel] = useState(false);
+  const canCancelCashout = can('cancelCashMovements');
   const navigate = useNavigate();
 
   // Zeitraum -> Abfrage (ohne Auswahl: alles)
   const params = useMemo(() => {
-    const p = { includeItems: true, includeTopUps: true, includeMigration: true };
+    const p = { includeItems: true, includeTopUps: true, includeMigration: true, includeCashouts: true };
     const def = PERIODS.find((x) => x.key === period);
     if (def?.days !== undefined) p.startDate = format(subDays(businessDayStart(), def.days), 'yyyy-MM-dd');
     if (period === 'custom') {
@@ -195,7 +208,9 @@ export default function Transactions() {
     queryFn: async () => (await api.get(API_ENDPOINTS.DAILY_SUMMARY)).data,
   });
 
-  const all = useMemo(() => [...(data?.transactions || []), ...(data?.topUps || []).map(fromTopUp)], [data]);
+  const all = useMemo(() => [
+    ...(data?.transactions || []), ...(data?.topUps || []).map(fromTopUp), ...(data?.cashouts || []).map(fromCashout),
+  ], [data]);
   const counts = useMemo(() => Object.fromEntries(KINDS.map((k) => [k.key, all.filter(k.test).length])), [all]);
   const visible = useMemo(() => {
     const k = KINDS.find((x) => x.key === kind);
@@ -241,6 +256,16 @@ export default function Transactions() {
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
       setConfirmTopUpCancel(false);
       setTopUp(null);
+    },
+  });
+
+  const cancelCashout = useMutation({
+    mutationFn: async (m) => (await api.post(`/cash-movements/${m.id}/cancel`)).data,
+    onSuccess: () => {
+      invalidate(queryClient, 'finance', 'sales');
+      queryClient.invalidateQueries({ queryKey: ['bank-balances'] });
+      setConfirmCashoutCancel(false);
+      setCashout(null);
     },
   });
 
@@ -297,7 +322,7 @@ export default function Transactions() {
               </Stack>
               {g.items.map((t) => (
                 <Row key={`${t.type}-${t.id}`} t={t} compact={compact}
-                  onOpen={(x) => (x.type === 'TOPUP' ? setTopUp(x) : setSelected(x))} />
+                  onOpen={(x) => (x.type === 'TOPUP' ? setTopUp(x) : x.type === 'CASHOUT' ? setCashout(x) : setSelected(x))} />
               ))}
             </Card>
           ))}
@@ -399,6 +424,67 @@ export default function Transactions() {
             </>
           );
         })()}
+      </Dialog>
+
+      {/* Details einer Bargeldauszahlung per Karte */}
+      <Dialog open={!!cashout && !confirmCashoutCancel} onClose={() => setCashout(null)} maxWidth="xs" fullWidth fullScreen={isMobile}>
+        {cashout && (() => {
+          const row = (label, value) => (
+            <Stack direction="row" justifyContent="space-between" spacing={2} sx={{ py: 1.25, borderBottom: '1px solid', borderColor: 'divider', '&:last-of-type': { borderBottom: 'none' } }}>
+              <Typography color="text.secondary">{label}</Typography>
+              <Typography fontWeight={600} sx={{ textAlign: 'right' }}>{value}</Typography>
+            </Stack>
+          );
+          return (
+            <>
+              <DialogTitle sx={{ pb: 1 }}>
+                <Stack direction="row" spacing={1.5} alignItems="center">
+                  <Avatar sx={{ bgcolor: 'action.hover', color: 'text.secondary' }}><CreditCard /></Avatar>
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography variant="h6" sx={{ lineHeight: 1.2 }}>Bargeldauszahlung</Typography>
+                    <Typography variant="body2" color="text.secondary">Bargeld gegen Kartenzahlung</Typography>
+                  </Box>
+                  <Typography variant="h5" sx={{ fontWeight: 800, whiteSpace: 'nowrap', textDecoration: cashout.cancelled ? 'line-through' : 'none' }}>
+                    {money(cashout.amount)}
+                  </Typography>
+                </Stack>
+              </DialogTitle>
+              <DialogContent>
+                <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, px: 2 }}>
+                  {row('Zeitpunkt', format(new Date(cashout.occurredAt), "EEEE, d. MMMM yyyy 'um' HH:mm", { locale: de }))}
+                  {cashout.user?.name && row('Gebucht von', cashout.user.name)}
+                  {cashout.note && row('Notiz', cashout.note)}
+                  {row('Kasse', `−${money(cashout.amount)}`)}
+                  {row('Bank (über SumUp)', `+${money(cashout.amount)}`)}
+                </Box>
+                {cashout.cancelled && <Alert severity="error" sx={{ mt: 2 }}>Storniert{cashout.cancelledAt ? ` am ${format(new Date(cashout.cancelledAt), 'dd.MM.yyyy HH:mm')}` : ''}</Alert>}
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Kein Umsatz: Das Geld wandert nur von der Kasse über SumUp auf die Bank.</Typography>
+              </DialogContent>
+              <DialogActions sx={{ px: 3, pb: { xs: 'calc(16px + env(safe-area-inset-bottom, 0px))', sm: 2 }, flexWrap: 'wrap', gap: 1 }}>
+                {canCancelCashout && !cashout.cancelled && (
+                  <Button color="error" startIcon={<DeleteOutline />} onClick={() => { cancelCashout.reset(); setConfirmCashoutCancel(true); }} sx={{ mr: 'auto' }}>Stornieren</Button>
+                )}
+                <Button color="inherit" onClick={() => navigate('/cash-count')}>Kasse & Bank</Button>
+                <Button variant="contained" onClick={() => setCashout(null)}>Schließen</Button>
+              </DialogActions>
+            </>
+          );
+        })()}
+      </Dialog>
+
+      {/* Bargeldauszahlung stornieren bestätigen */}
+      <Dialog open={confirmCashoutCancel} onClose={() => setConfirmCashoutCancel(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Bargeldauszahlung stornieren</DialogTitle>
+        <DialogContent>
+          <Typography>{cashout ? `Auszahlung über ${money(cashout.amount)} stornieren? Sie zählt dann weder zum Kassen- noch zum Bank-Soll.` : ''}</Typography>
+          {cancelCashout.isError && <Alert severity="error" sx={{ mt: 2 }}>{cancelCashout.error?.response?.data?.error || 'Stornieren fehlgeschlagen'}</Alert>}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button color="inherit" onClick={() => setConfirmCashoutCancel(false)}>Zurück</Button>
+          <Button color="error" variant="contained" disabled={cancelCashout.isPending} onClick={() => cancelCashout.mutate(cashout)}>
+            {cancelCashout.isPending ? 'Storniere…' : 'Stornieren'}
+          </Button>
+        </DialogActions>
       </Dialog>
 
       {/* Aufladung stornieren bestätigen */}

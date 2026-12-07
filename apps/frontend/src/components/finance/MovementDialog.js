@@ -3,19 +3,23 @@
  * Zeitpunkt standardmäßig „jetzt“, nur bei Bedarf änderbar. Kann mit Betrag/Notiz vorbelegt werden
  * (z. B. „Bargeld zur Bank bringen“ nach dem Zählen).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, Link, Stack,
+  Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, Link, Stack,
   TextField, Typography, useMediaQuery,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { AccountBalance, AddCircleOutline, ArrowDownward, ArrowUpward, RemoveCircleOutline } from '@mui/icons-material';
+import { AccountBalance, AddCircleOutline, ArrowDownward, ArrowUpward, CreditCard, RemoveCircleOutline } from '@mui/icons-material';
 import { DateTimePicker } from '../common/SafeDatePickers';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import api from '../../services/api';
 import { money, num } from '../../utils/format';
 import { apiErrorMessage } from '../../utils/download';
+import { useOffline } from '../../context/OfflineContext';
+
+// Höchstbetrag je Bargeldauszahlung per Karte; Gegenstück im Backend: CARD_CASHOUT_MAX in cashMovementService.js
+export const CARD_CASHOUT_MAX = 100;
 
 export const MOVEMENT_ACTIONS = {
   DEPOSIT_TO_BANK: {
@@ -34,6 +38,11 @@ export const MOVEMENT_ACTIONS = {
     label: 'Ausgabe', title: 'Sonstige Barausgabe', Icon: RemoveCircleOutline, color: 'error',
     hint: 'Bar bezahlt ohne Lieferantenrechnung, z. B. Kleinmaterial. Einkäufe mit Beleg besser unter „Einkauf“ erfassen.', bank: false, noteReq: true, sign: -1,
   },
+  CARD_CASHOUT: {
+    label: 'Bargeld per Karte', title: 'Bargeld gegen Kartenzahlung ausgezahlt', Icon: CreditCard, color: 'info',
+    hint: 'Der Gast zahlt den Betrag per Karte am SumUp-Terminal (den Aufschlag zahlt der Gast) und bekommt denselben Betrag bar aus der Kasse. Erst buchen, wenn die Kartenzahlung durch ist.',
+    bank: false, viaCard: true, noteReq: false, sign: -1, max: CARD_CASHOUT_MAX, quick: [10, 20, 50],
+  },
 };
 
 export default function MovementDialog({ type, open, onClose, preset }) {
@@ -47,6 +56,9 @@ export default function MovementDialog({ type, open, onClose, preset }) {
   const [when, setWhen] = useState(null); // null = jetzt
   const [touched, setTouched] = useState(false);
   const [apiError, setApiError] = useState(null);
+  const busyRef = useRef(false); // Doppeltipp-Schutz: zwei Tipps im selben Moment buchen nur einmal
+  // Kassenbewegungen haben keine Offline-Warteschlange: ohne Verbindung gesperrt statt still verloren
+  const { isOnline = true } = useOffline() || {};
 
   useEffect(() => {
     if (!open) return;
@@ -67,7 +79,8 @@ export default function MovementDialog({ type, open, onClose, preset }) {
 
   const value = Math.round(num(amount) * 100) / 100;
   const errors = {
-    amount: value > 0 ? null : 'Betrag angeben, z. B. 50,00',
+    amount: !(value > 0) ? 'Betrag angeben, z. B. 50,00'
+      : meta.max && value > meta.max ? `Höchstens ${money(meta.max)} je Auszahlung` : null,
     note: meta.noteReq && note.trim().length < 3 ? 'Wofür? (mindestens 3 Zeichen)' : null,
   };
   const valid = !errors.amount && !errors.note;
@@ -83,12 +96,20 @@ export default function MovementDialog({ type, open, onClose, preset }) {
       qc.invalidateQueries({ queryKey: ['cash-movements'] });
       qc.invalidateQueries({ queryKey: ['bank-reconciliation'] });
       qc.invalidateQueries({ queryKey: ['bank-balances'] });
+      qc.invalidateQueries({ queryKey: ['transactions'] });
       onClose(true);
     },
-    onError: async (err) => setApiError(await apiErrorMessage(err, 'Buchung fehlgeschlagen.')),
+    onError: async (err) => setApiError(!err?.response
+      ? `Keine Verbindung zum Server – nicht gebucht.${meta.viaCard ? ' Bargeld erst auszahlen, wenn die Buchung durch ist.' : ''}`
+      : await apiErrorMessage(err, 'Buchung fehlgeschlagen.')),
   });
 
-  const submit = (e) => { e.preventDefault(); e.stopPropagation(); setTouched(true); if (valid) save.mutate(); };
+  const submit = (e) => {
+    e.preventDefault(); e.stopPropagation(); setTouched(true);
+    if (!valid || !isOnline || busyRef.current) return;
+    busyRef.current = true;
+    save.mutate(undefined, { onSettled: () => { busyRef.current = false; } });
+  };
 
   return (
     <Dialog open={open} onClose={() => onClose(false)} maxWidth="xs" fullWidth fullScreen={fullScreen}
@@ -106,6 +127,14 @@ export default function MovementDialog({ type, open, onClose, preset }) {
             onChange={(e) => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))}
             error={touched && !!errors.amount} helperText={touched && errors.amount ? errors.amount : ' '}
             InputProps={{ endAdornment: <InputAdornment position="end">€</InputAdornment>, sx: { fontSize: '1.25rem', fontWeight: 700 } }} />
+          {meta.quick && (
+            <Stack direction="row" spacing={1} sx={{ mt: '-8px !important' }}>
+              {meta.quick.map((q) => (
+                <Chip key={q} label={money(q)} clickable color={value === q ? meta.color : 'default'} variant={value === q ? 'filled' : 'outlined'}
+                  onClick={() => setAmount(q.toFixed(2).replace('.', ','))} />
+              ))}
+            </Stack>
+          )}
           {meta.bank && (
             <Autocomplete freeSolo options={accountsData?.bankAccounts || []} value={bankAccount}
               onInputChange={(e, v) => setBankAccount(v)}
@@ -125,16 +154,23 @@ export default function MovementDialog({ type, open, onClose, preset }) {
               <Typography variant="body2">
                 Kasse {meta.sign < 0 ? '−' : '+'}{money(value)}
                 {meta.bank && <> · Bank {meta.sign < 0 ? '+' : '−'}{money(value)}</>}
+                {meta.viaCard && <> · Bank +{money(value)} über SumUp</>}
                 {when && <> · {format(when, 'dd.MM.yyyy HH:mm')}</>}
               </Typography>
             </Box>
+          )}
+          {!isOnline && (
+            <Alert severity="warning">
+              Keine Verbindung zum Server. Kassenbewegungen werden nicht offline zwischengespeichert, deshalb ist Buchen gerade gesperrt.
+              {meta.viaCard && ' Bitte kein Bargeld per Karte auszahlen, bis die Verbindung wieder da ist – sonst fehlt die Auszahlung später in Kasse und Bank.'}
+            </Alert>
           )}
           {apiError && <Alert severity="error">{apiError}</Alert>}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: { xs: 'calc(16px + env(safe-area-inset-bottom, 0px))', sm: 2 } }}>
         <Button color="inherit" onClick={() => onClose(false)}>Abbrechen</Button>
-        <Button type="submit" variant="contained" size="large" disabled={save.isPending}>{save.isPending ? 'Bucht…' : 'Buchen'}</Button>
+        <Button type="submit" variant="contained" size="large" disabled={save.isPending || !isOnline}>{save.isPending ? 'Bucht…' : 'Buchen'}</Button>
       </DialogActions>
     </Dialog>
   );

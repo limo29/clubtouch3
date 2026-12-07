@@ -8,21 +8,27 @@
 //   WITHDRAWAL_FROM_BANK  Kasse +   ergebnisneutral (nur Liquidität)
 //   OTHER_INCOME          Kasse +   Betriebseinnahme  (EÜR)
 //   OTHER_EXPENSE         Kasse -   Betriebsausgabe   (EÜR)
+//   CARD_CASHOUT          Kasse -   ergebnisneutral: Gast zahlt per Karte (SumUp), bekommt Bargeld
+//                                   aus der Kasse; der Betrag kommt netto über SumUp auf die Bank
+//                                   (den SumUp-Aufschlag zahlt der Gast am Terminal). Höchstens 100 €.
 //
 // amount ist immer positiv; die Richtung steckt im Typ. Storno statt Löschen.
 
 const prisma = require('../utils/prisma');
 const closedPeriod = require('../utils/closedPeriod');
 
-const TYPES = ['DEPOSIT_TO_BANK', 'WITHDRAWAL_FROM_BANK', 'OTHER_INCOME', 'OTHER_EXPENSE'];
+const TYPES = ['DEPOSIT_TO_BANK', 'WITHDRAWAL_FROM_BANK', 'OTHER_INCOME', 'OTHER_EXPENSE', 'CARD_CASHOUT'];
 const NOTE_REQUIRED = ['OTHER_INCOME', 'OTHER_EXPENSE'];
 const BANK_TYPES = ['DEPOSIT_TO_BANK', 'WITHDRAWAL_FROM_BANK'];
+// Höchstbetrag je Bargeldauszahlung per Karte (einzige Quelle im Backend; Frontend: CARD_CASHOUT_MAX in MovementDialog.js)
+const CARD_CASHOUT_MAX = 100;
 
 const TYPE_LABELS = {
   DEPOSIT_TO_BANK: 'Einzahlung auf Bank',
   WITHDRAWAL_FROM_BANK: 'Abhebung von Bank',
   OTHER_INCOME: 'Sonstige Bareinnahme',
-  OTHER_EXPENSE: 'Sonstige Barausgabe'
+  OTHER_EXPENSE: 'Sonstige Barausgabe',
+  CARD_CASHOUT: 'Bargeldauszahlung per Karte'
 };
 
 // Vorzeichen für die Kasse: +1 erhöht den Barbestand, -1 mindert ihn
@@ -30,7 +36,8 @@ const CASH_SIGN = {
   DEPOSIT_TO_BANK: -1,
   WITHDRAWAL_FROM_BANK: 1,
   OTHER_INCOME: 1,
-  OTHER_EXPENSE: -1
+  OTHER_EXPENSE: -1,
+  CARD_CASHOUT: -1
 };
 
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -58,6 +65,7 @@ function toPlain(row) {
 class CashMovementService {
   get types() { return TYPES; }
   get labels() { return TYPE_LABELS; }
+  get cardCashoutMax() { return CARD_CASHOUT_MAX; }
   label(type) { return TYPE_LABELS[type] || type || '—'; }
   cashSign(type) { return CASH_SIGN[type] || 0; }
   signedAmount(mv) { return round2(this.cashSign(mv.type) * dec(mv.amount)); }
@@ -68,6 +76,9 @@ class CashMovementService {
     if (!TYPES.includes(type)) throw new Error('Ungültiger Bewegungstyp');
     const amt = round2(amount);
     if (!(amt > 0)) throw new Error('Betrag muss größer als 0 sein');
+    if (type === 'CARD_CASHOUT' && amt > CARD_CASHOUT_MAX) {
+      throw new Error(`Betrag zu hoch: höchstens ${CARD_CASHOUT_MAX} € je Bargeldauszahlung`);
+    }
 
     const cleanNote = note ? String(note).trim() : '';
     if (NOTE_REQUIRED.includes(type) && cleanNote.length < 3) {
@@ -115,9 +126,10 @@ class CashMovementService {
     return toPlain(created);
   }
 
-  /** Liste, neueste zuerst. from/to optional (Date), limit max 500. Stornierte werden mitgeliefert (cancelled=true). */
-  async list({ from = null, to = null, limit = 50, includeCancelled = true } = {}) {
+  /** Liste, neueste zuerst. from/to optional (Date), limit max 500 (null = ohne Obergrenze). Stornierte werden mitgeliefert (cancelled=true). */
+  async list({ from = null, to = null, limit = 50, includeCancelled = true, types = null } = {}) {
     const where = {};
+    if (Array.isArray(types) && types.length) where.type = { in: types };
     if (from || to) {
       where.occurredAt = {};
       if (from) where.occurredAt.gte = from;
@@ -127,7 +139,7 @@ class CashMovementService {
     const rows = await prisma.cashMovement.findMany({
       where,
       orderBy: [{ occurredAt: 'desc' }, { createdAt: 'desc' }],
-      take: Math.min(Math.max(Number(limit) || 50, 1), 500),
+      ...(limit === null ? {} : { take: Math.min(Math.max(Number(limit) || 50, 1), 500) }),
       include: { user: { select: { id: true, name: true } } }
     });
     return rows.map(toPlain);
@@ -208,7 +220,7 @@ class CashMovementService {
    *   max(occurredAt, createdAt) in (since, until]. Rückdatierte Bewegungen (Datum vor der letzten
    *   Zählung, aber erst danach erfasst) landen so in der nächsten Zählung statt in keiner.
    *   Doppelt kann nichts zählen: Was eine frühere Zählung gesehen hat, war vor ihr erfasst und datiert.
-   * @returns {{ bankDeposits, bankWithdrawals, otherIncome, otherExpense, items }}
+   * @returns {{ bankDeposits, bankWithdrawals, otherIncome, otherExpense, cardCashouts, items }}
    *   jeweils { total, count, items[] }; items = alle Bewegungen (aufsteigend nach Datum)
    */
   async summarize(window, { cashCount = null } = {}) {
@@ -248,6 +260,7 @@ class CashMovementService {
       bankWithdrawals: bucket('WITHDRAWAL_FROM_BANK'),
       otherIncome: bucket('OTHER_INCOME'),
       otherExpense: bucket('OTHER_EXPENSE'),
+      cardCashouts: bucket('CARD_CASHOUT'),
       items: items.map(m => ({
         id: m.id, type: m.type, typeLabel: m.typeLabel, occurredAt: m.occurredAt,
         amount: m.amount, signedAmount: m.signedAmount, note: m.note,

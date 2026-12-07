@@ -569,6 +569,7 @@ class ExportService {
       cashMv.cashSales + cashMv.cashRefunds + cashMv.cashTopUps - cashMv.cashExpenses
       + (cashMv.cashInvoices?.total || 0) - (cashMv.bankDeposits?.total || 0) + (cashMv.bankWithdrawals?.total || 0)
       + (cashMv.otherIncome?.total || 0) - (cashMv.otherExpense?.total || 0)
+      - (cashMv.cardCashouts?.total || 0)
     ) * 100) / 100;
     const cnt = (k) => (cashMv.counts && cashMv.counts[k]) || 0;
 
@@ -632,6 +633,7 @@ class ExportService {
         if (cnt('bankWithdrawals')) cashRows.push({ label: `+ Abhebungen von Bank (${cnt('bankWithdrawals')})`, value: this._fmtEUR(cashMv.bankWithdrawals.total) });
         if (cnt('otherIncome')) cashRows.push({ label: `+ Sonstige Bareinnahmen (${cnt('otherIncome')})`, value: this._fmtEUR(cashMv.otherIncome.total) });
         if (cnt('otherExpense')) cashRows.push({ label: `- Sonstige Barausgaben (${cnt('otherExpense')})`, value: this._fmtEUR(-cashMv.otherExpense.total) });
+        if (cnt('cardCashouts')) cashRows.push({ label: `- Bargeld gegen Kartenzahlung ausgezahlt (${cnt('cardCashouts')})`, value: this._fmtEUR(-cashMv.cardCashouts.total) });
         cashRows.push({ label: '= Veränderung Barbestand laut App', value: this._fmtSigned(cashChange), bold: true, rule: true });
         this._kvList(doc, theme, cashRows, { headerInfo, keepTogether: true });
         this._note(doc, theme, 'Ohne Kassenzählung: Ob das Geld tatsächlich in der Kasse ist, zeigt erst die nächste Kassenzählung (Soll/Ist).');
@@ -977,6 +979,7 @@ class ExportService {
           { label: `Kassenbewegungen (Bank-Einzahlungen/-Abhebungen):`, value: '', bold: true },
           { label: `  Einzahlungen auf Bank (${eur.liquidity.cashMovements?.bankDeposits?.count || 0})`, value: this._fmtEUR(eur.liquidity.cashMovements?.bankDeposits?.total || 0) },
           { label: `  Abhebungen von Bank (${eur.liquidity.cashMovements?.bankWithdrawals?.count || 0})`, value: this._fmtEUR(eur.liquidity.cashMovements?.bankWithdrawals?.total || 0) },
+          ...(eur.liquidity.cashMovements?.cardCashouts?.count ? [{ label: `  Bargeldauszahlungen per Karte (${eur.liquidity.cashMovements.cardCashouts.count}, Kasse → Bank über SumUp)`, value: this._fmtEUR(eur.liquidity.cashMovements.cardCashouts.total || 0) }] : []),
           { spacer: true },
           { label: 'Aufladungen Kundenkonten bar', value: this._fmtEUR(eur.liquidity.topUps.cash) },
           { label: 'Aufladungen Kundenkonten per Überweisung', value: this._fmtEUR(eur.liquidity.topUps.transfer) },
@@ -1215,6 +1218,7 @@ class ExportService {
           { label: `+ Abhebungen von Bank (${n('bankWithdrawals')})`, value: this._fmtEUR(b.bankWithdrawals?.total ?? 0), color: theme.color.success },
           { label: `+ Sonstige Bareinnahmen (${n('otherIncome')})`, value: this._fmtEUR(b.otherIncome?.total ?? 0), color: theme.color.success },
           { label: `- Sonstige Barausgaben (${n('otherExpense')})`, value: this._fmtEUR(b.otherExpense?.total ?? 0), color: theme.color.danger },
+          ...(n('cardCashouts') ? [{ label: `- Bargeld gegen Kartenzahlung ausgezahlt (${n('cardCashouts')})`, value: this._fmtEUR(b.cardCashouts?.total ?? 0), color: theme.color.danger }] : []),
           { label: '= Soll laut System', value: this._fmtEUR(cc.expectedTotal), bold: true, rule: true },
           { label: 'Ist gezählt', value: this._fmtEUR(cc.countedTotal), bold: true },
           { label: 'Differenz', value: `${diff > 0 ? '+' : ''}${this._fmtEUR(diff)}`, bold: true, color: diffColor(theme) }
@@ -1515,6 +1519,7 @@ class ExportService {
           cashRows.push({ spacer: true });
           cashRows.push({ label: `Einzahlungen auf Bank im Geschäftsjahr (${cm.bankDeposits?.count || 0}) [nur Liquidität, kein Ertrag]`, value: this._fmtEUR(cm.bankDeposits?.total || 0) });
           cashRows.push({ label: `Abhebungen von Bank im Geschäftsjahr (${cm.bankWithdrawals?.count || 0}) [nur Liquidität, keine Ausgabe]`, value: this._fmtEUR(cm.bankWithdrawals?.total || 0) });
+          if (cm.cardCashouts?.count) cashRows.push({ label: `Bargeldauszahlungen per Karte im Geschäftsjahr (${cm.cardCashouts.count}) [Kasse → Bank über SumUp, ergebnisneutral]`, value: this._fmtEUR(cm.cardCashouts.total || 0) });
         }
         cashRows.push({ spacer: true });
         if (banks.length === 0) {
@@ -1575,6 +1580,7 @@ class ExportService {
             { label: `+ Aufladungen Kundenkonten per Überweisung (${cnt(inf.topUpsTransfer)})`, value: this._fmtEUR(tot(inf.topUpsTransfer)), color: theme.color.success },
             { label: `+ Bezahlte Kundenrechnungen per Überweisung (${cnt(inf.invoicesPaid)})`, value: this._fmtEUR(tot(inf.invoicesPaid)), color: theme.color.success },
             ...(cnt(inf.cardPayments) ? [{ label: `+ Kartenzahlungen SumUp (${cnt(inf.cardPayments)})`, value: this._fmtEUR(tot(inf.cardPayments)), color: theme.color.success }] : []),
+            ...(cnt(inf.cardCashouts) ? [{ label: `+ Bargeldauszahlungen per Karte SumUp (${cnt(inf.cardCashouts)})`, value: this._fmtEUR(tot(inf.cardCashouts)), color: theme.color.success }] : []),
             ...(tot(outf.cardFees) ? [{ label: `- SumUp-Gebühren ${String(outf.cardFees.percent).replace('.', ',')} % (geschätzt)`, value: this._fmtEUR(-tot(outf.cardFees)), color: theme.color.danger }] : []),
             { label: `- Per Überweisung bezahlte Lieferantenrechnungen (${cnt(outf.purchasesTransfer)})`, value: this._fmtEUR(-tot(outf.purchasesTransfer)), color: theme.color.danger },
             { label: `- Abhebungen für die Kasse (${cnt(outf.bankWithdrawals)})`, value: this._fmtEUR(-tot(outf.bankWithdrawals)), color: theme.color.danger },

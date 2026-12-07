@@ -483,6 +483,7 @@ enum CashMovementType {
   WITHDRAWAL_FROM_BANK // Bargeld von der Bank abgehoben:   Kasse +
   OTHER_INCOME // Sonstige Bareinnahme (Betriebseinnahme): Kasse +
   OTHER_EXPENSE // Sonstige Barausgabe  (Betriebsausgabe):  Kasse -
+  CARD_CASHOUT // Bargeld gegen Kartenzahlung ausgezahlt: Kasse -, Bank + (über SumUp, ergebnisneutral)
 }
 
 // Kontostand laut Kontoauszug: Anfangsstand beim Start mit ClubTouch3 (isOpening) oder Abgleich unterm Jahr.

@@ -258,7 +258,9 @@ class AccountingService {
           bankDeposits: { total: cmSummarize.bankDeposits.total, count: cmSummarize.bankDeposits.count },
           bankWithdrawals: { total: cmSummarize.bankWithdrawals.total, count: cmSummarize.bankWithdrawals.count },
           otherIncome: { total: cmOtherIncome.total, count: cmOtherIncome.count },
-          otherExpense: { total: cmOtherExpense.total, count: cmOtherExpense.count }
+          otherExpense: { total: cmOtherExpense.total, count: cmOtherExpense.count },
+          // Bargeld gegen Kartenzahlung ausgezahlt: Kasse −, Bank + (über SumUp), ergebnisneutral
+          cardCashouts: { total: cmSummarize.cardCashouts.total, count: cmSummarize.cardCashouts.count }
         },
         cashMovementItems: cmSummarize.items
       },
@@ -289,6 +291,8 @@ class AccountingService {
    *                sonst 0 (KEIN_VORJAHR)
    *   + Einzahlungen aus der Kasse      (CashMovement DEPOSIT_TO_BANK, nicht storniert)
    *   + Aufladungen per Überweisung     (AccountTopUp.method = TRANSFER)
+   *   + Bargeldauszahlungen per Karte (CashMovement CARD_CASHOUT: SumUp zahlt den Betrag netto aus,
+   *                                      der Gast trägt den Aufschlag, daher keine geschätzte Gebühr)
    *   + bezahlte Kundenrechnungen     (Invoice PAID, paidAt im Zeitraum, paymentMethod TRANSFER oder
    *                                      null = Altbestand; bar bezahlte nur nachrichtlich, laufen über die Kasse)
    *   - per Überweisung bezahlte Einkäufe (PurchaseDocument RECHNUNG, paid, paymentMethod TRANSFER,
@@ -375,6 +379,10 @@ class AccountingService {
       id: m.id, date: m.occurredAt, kind: 'WITHDRAWAL_FROM_BANK', label: 'Abhebung für die Kasse',
       reference: [m.bankAccount, m.note].filter(Boolean).join(' - ') || null, amount: round2(-dec(m.amount))
     }));
+    cm.cardCashouts.items.forEach(m => movements.push({
+      id: m.id, date: m.occurredAt, kind: 'CARD_CASHOUT', label: 'Bargeldauszahlung per Karte (SumUp)',
+      reference: m.note || null, amount: round2(dec(m.amount))
+    }));
     topUps.forEach(t => movements.push({
       id: t.id, date: t.createdAt, kind: 'TOPUP_TRANSFER', label: `Aufladung per Überweisung${t.customer?.name ? ` (${t.customer.name})` : ''}`,
       reference: t.reference || null, amount: round2(dec(t.amount))
@@ -412,7 +420,8 @@ class AccountingService {
       bankDeposits: { total: cm.bankDeposits.total, count: cm.bankDeposits.count },
       topUpsTransfer: { total: sumBy(topUps, t => t.amount), count: topUps.length },
       invoicesPaid: { total: sumBy(invoices, i => i.totalAmount), count: invoices.length },
-      cardPayments: { total: cardGross, count: cardSales.length + cardTopUps.length, sales: sumBy(cardSales, (t) => t.totalAmount), topUps: sumBy(cardTopUps, (t) => t.amount) }
+      cardPayments: { total: cardGross, count: cardSales.length + cardTopUps.length, sales: sumBy(cardSales, (t) => t.totalAmount), topUps: sumBy(cardTopUps, (t) => t.amount) },
+      cardCashouts: { total: cm.cardCashouts.total, count: cm.cardCashouts.count }
     };
     // Nachrichtlich: bar bezahlte Kundenrechnungen laufen über die Kasse, nicht über die Bank
     const invoicesPaidCash = {
@@ -424,7 +433,7 @@ class AccountingService {
       bankWithdrawals: { total: cm.bankWithdrawals.total, count: cm.bankWithdrawals.count },
       cardFees: { total: cardFees, percent: cardFeePercent, estimated: true }
     };
-    const inflowTotal = round2(inflows.bankDeposits.total + inflows.topUpsTransfer.total + inflows.invoicesPaid.total + inflows.cardPayments.total);
+    const inflowTotal = round2(inflows.bankDeposits.total + inflows.topUpsTransfer.total + inflows.invoicesPaid.total + inflows.cardPayments.total + inflows.cardCashouts.total);
     const outflowTotal = round2(outflows.purchasesTransfer.total + outflows.bankWithdrawals.total + outflows.cardFees.total);
 
     return {
@@ -691,6 +700,7 @@ class AccountingService {
       cashMovements: {
         bankDeposits: eur.liquidity.cashMovements.bankDeposits,
         bankWithdrawals: eur.liquidity.cashMovements.bankWithdrawals,
+        cardCashouts: eur.liquidity.cashMovements.cardCashouts,
         otherIncome: { ...eur.liquidity.cashMovements.otherIncome, items: eur.details.otherIncome.items },
         otherExpense: { ...eur.liquidity.cashMovements.otherExpense, items: eur.details.otherExpense.items },
         items: eur.liquidity.cashMovementItems
@@ -857,6 +867,7 @@ class AccountingService {
       cashMovements: {
         bankDeposits: eur.liquidity.cashMovements.bankDeposits,
         bankWithdrawals: eur.liquidity.cashMovements.bankWithdrawals,
+        cardCashouts: eur.liquidity.cashMovements.cardCashouts,
         otherIncome: { ...eur.liquidity.cashMovements.otherIncome, items: eur.details.otherIncome.items },
         otherExpense: { ...eur.liquidity.cashMovements.otherExpense, items: eur.details.otherExpense.items },
         items: eur.liquidity.cashMovementItems

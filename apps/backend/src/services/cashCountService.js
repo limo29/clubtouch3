@@ -20,6 +20,7 @@
 //   + Abhebungen von Bank    (CashMovement WITHDRAWAL_FROM_BANK)
 //   + Sonstige Bareinnahmen  (CashMovement OTHER_INCOME)
 //   - Sonstige Barausgaben   (CashMovement OTHER_EXPENSE)
+//   - Bargeld per Karte      (CashMovement CARD_CASHOUT, Gast zahlt per Karte, bekommt Bargeld)
 //
 // Bewusst NICHT "cancelled = false" bei den Verkäufen: Ein Storno legt eine
 // REFUND-Buchung mit negativem Betrag an und markiert das Original als
@@ -217,6 +218,7 @@ class CashCountService {
       bankWithdrawals: mvSummary.bankWithdrawals,
       otherIncome: mvSummary.otherIncome,
       otherExpense: mvSummary.otherExpense,
+      cardCashouts: mvSummary.cardCashouts,
       movements: mvSummary.items,
       counts: {
         sales: salesAgg._count || 0,
@@ -227,7 +229,8 @@ class CashCountService {
         bankDeposits: mvSummary.bankDeposits.count,
         bankWithdrawals: mvSummary.bankWithdrawals.count,
         otherIncome: mvSummary.otherIncome.count,
-        otherExpense: mvSummary.otherExpense.count
+        otherExpense: mvSummary.otherExpense.count,
+        cardCashouts: mvSummary.cardCashouts.count
       },
       expenseDocs: cashExpenseDocs.map(d => ({
         id: d.id, documentNumber: d.documentNumber, supplier: d.supplier,
@@ -263,6 +266,7 @@ class CashCountService {
       + (mv.bankWithdrawals ? mv.bankWithdrawals.total : 0)
       + (mv.otherIncome ? mv.otherIncome.total : 0)
       - (mv.otherExpense ? mv.otherExpense.total : 0)
+      - (mv.cardCashouts ? mv.cardCashouts.total : 0)
     );
 
     return {
@@ -342,6 +346,7 @@ class CashCountService {
       bankWithdrawals: expected.bankWithdrawals,
       otherIncome: expected.otherIncome,
       otherExpense: expected.otherExpense,
+      cardCashouts: expected.cardCashouts,
       movements: expected.movements,
       counts: expected.counts,
       expenseDocs: expected.expenseDocs

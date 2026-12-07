@@ -2,6 +2,8 @@ const transactionService = require('../services/transactionService');
 const prisma = require('../utils/prisma');
 const { sendError } = require('../utils/httpError');
 const closedPeriod = require('../utils/closedPeriod');
+const cashMovementService = require('../services/cashMovementService');
+const { parseLocalDate, endOfLocalDay } = require('../utils/businessDay');
 
 class TransactionController {
   // Erstelle Verkauf (mit clientId idempotent: Wiederholung → 200 mit dem Original und duplicate: true)
@@ -91,11 +93,22 @@ class TransactionController {
       const topUps = req.query.includeTopUps === 'true'
         ? await transactionService.listTopUps({ ...filters, includeMigration: req.query.includeMigration === 'true' })
         : undefined;
+      // Optional: Bargeldauszahlungen per Karte (Kassenbewegung CARD_CASHOUT, kein Umsatz, keinem Kunden zugeordnet)
+      // Nicht bei Kunden- oder Zahlungsart-Filter: Auszahlungen gehören zu keinem Kunden und keiner Zahlungsart
+      const cashouts = req.query.includeCashouts === 'true' && !filters.customerId && !filters.paymentMethod
+        ? await cashMovementService.list({
+          types: ['CARD_CASHOUT'],
+          from: filters.startDate ? parseLocalDate(filters.startDate) : null,
+          to: filters.endDate ? endOfLocalDay(filters.endDate) : null,
+          limit: null // ohne Obergrenze, wie Verkäufe und Aufladungen in derselben Liste
+        })
+        : undefined;
 
       res.json({
         transactions,
         count: transactions.length,
         ...(topUps ? { topUps } : {}),
+        ...(cashouts ? { cashouts } : {}),
       });
     } catch (error) {
       console.error('List transactions error:', error);

@@ -353,7 +353,8 @@ const validateCashCount = [
 ];
 
 // Kassenbewegung (Ein-/Auszahlung, sonstige Bar-Ein-/Ausgaben)
-const CASH_MOVEMENT_TYPES = ['DEPOSIT_TO_BANK', 'WITHDRAWAL_FROM_BANK', 'OTHER_INCOME', 'OTHER_EXPENSE'];
+const CASH_MOVEMENT_TYPES = ['DEPOSIT_TO_BANK', 'WITHDRAWAL_FROM_BANK', 'OTHER_INCOME', 'OTHER_EXPENSE', 'CARD_CASHOUT'];
+const { cardCashoutMax: CARD_CASHOUT_MAX } = require('../services/cashMovementService'); // € je Bargeldauszahlung per Karte
 const CASH_MOVEMENT_NOTE_REQUIRED = ['OTHER_INCOME', 'OTHER_EXPENSE'];
 // Statuswechsel einer Kundenrechnung: bei PAID ist die Zahlungsart (nur bar oder Überweisung) Pflicht
 const validateInvoiceStatus = [
@@ -378,11 +379,14 @@ const validateInvoiceStatus = [
 const validateCashMovement = [
   body('type')
     .isIn(CASH_MOVEMENT_TYPES)
-    .withMessage('Ungültiger Bewegungstyp. Erlaubt: DEPOSIT_TO_BANK, WITHDRAWAL_FROM_BANK, OTHER_INCOME, OTHER_EXPENSE'),
+    .withMessage('Ungültiger Bewegungstyp. Erlaubt: DEPOSIT_TO_BANK, WITHDRAWAL_FROM_BANK, OTHER_INCOME, OTHER_EXPENSE, CARD_CASHOUT'),
   body('amount')
-    .custom((value) => {
+    .custom((value, { req }) => {
       const n = Number(value);
       if (Number.isNaN(n) || n <= 0) throw new Error('Betrag muss eine positive Zahl größer als 0 sein');
+      if (req.body.type === 'CARD_CASHOUT' && n > CARD_CASHOUT_MAX) {
+        throw new Error(`Betrag zu hoch: höchstens ${CARD_CASHOUT_MAX} € je Bargeldauszahlung`);
+      }
       const str = String(value);
       const dot = str.indexOf('.');
       if (dot !== -1 && str.length - dot - 1 > 2) throw new Error('Betrag darf höchstens 2 Dezimalstellen haben');

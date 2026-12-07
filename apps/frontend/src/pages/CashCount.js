@@ -54,6 +54,7 @@ function ExpectedBreakdown({ preview, onShowBook }) {
     { label: `Wechselgeld geholt (${preview.bankWithdrawals?.count ?? 0})`, value: t(preview.bankWithdrawals), book: true },
     { label: `Sonstige Einnahmen (${preview.otherIncome?.count ?? 0})`, value: t(preview.otherIncome), book: true },
     { label: `Sonstige Ausgaben (${preview.otherExpense?.count ?? 0})`, value: -t(preview.otherExpense), book: true },
+    { label: `Bargeld per Karte ausgezahlt (${preview.cardCashouts?.count ?? 0})`, value: -t(preview.cardCashouts), book: true },
   ];
   const nonzero = rows.filter((r) => Math.abs(r.value) >= 0.005);
   const shown = all ? rows : nonzero;
@@ -216,6 +217,7 @@ export default function CashCount() {
       qc.invalidateQueries({ queryKey: CASH_COUNTS_QUERY_KEY });
       qc.invalidateQueries({ queryKey: ['bank-reconciliation'] });
       qc.invalidateQueries({ queryKey: ['bank-balances'] });
+      qc.invalidateQueries({ queryKey: ['transactions'] }); // Bargeldauszahlungen stehen auch dort
     },
     onError: async (err) => setError(await apiErrorMessage(err, 'Storno fehlgeschlagen.')),
   });
@@ -269,10 +271,14 @@ export default function CashCount() {
 
         {/* Kassenbewegungen */}
         {canCount && (
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' }, gap: 1 }}>
-            {Object.entries(MOVEMENT_ACTIONS).map(([type, m]) => (
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(5, 1fr)' }, gap: 1 }}>
+            {Object.entries(MOVEMENT_ACTIONS).map(([type, m], i, arr) => (
               <Button key={type} variant="outlined" color={m.color} startIcon={<m.Icon />} onClick={() => setMovement({ type })}
-                sx={{ justifyContent: 'flex-start', py: 1, lineHeight: 1.2, textAlign: 'left', bgcolor: 'background.paper' }}>
+                sx={{
+                  justifyContent: 'flex-start', py: 1, lineHeight: 1.2, textAlign: 'left', bgcolor: 'background.paper',
+                  // Handy: zwei Spalten, eine ungerade letzte Kachel nimmt die ganze Breite
+                  ...(arr.length % 2 && i === arr.length - 1 ? { gridColumn: { xs: '1 / -1', sm: 'auto' } } : {}),
+                }}>
                 {m.label}
               </Button>
             ))}
@@ -368,6 +374,7 @@ export default function CashCount() {
                   <Stack direction="row" justifyContent="space-between"><Typography color="text.secondary">Betrag</Typography>
                     <Typography fontWeight={800} sx={{ textDecoration: m.cancelled ? 'line-through' : 'none' }} color={meta.sign > 0 ? 'success.main' : 'error.main'}>{meta.sign > 0 ? '+' : '−'}{money(m.amount)}</Typography></Stack>
                   {meta.bank && <Typography variant="body2" color="text.secondary">Wirkt auf Kasse und Bank.</Typography>}
+                  {meta.viaCard && <Typography variant="body2" color="text.secondary">Bar aus der Kasse ausgezahlt, per Karte bezahlt: Der Betrag kommt über SumUp auf die Bank.</Typography>}
                   {m.bankAccount && <Stack direction="row" justifyContent="space-between"><Typography color="text.secondary">Bankkonto</Typography><Typography fontWeight={600}>{m.bankAccount}</Typography></Stack>}
                   {m.note && <Stack direction="row" justifyContent="space-between" spacing={2}><Typography color="text.secondary">Notiz</Typography><Typography fontWeight={600} sx={{ textAlign: 'right' }}>{m.note}</Typography></Stack>}
                   {m.cancelled && <Alert severity="warning">Storniert{m.cancelledAt ? ` am ${format(new Date(m.cancelledAt), 'dd.MM.yyyy HH:mm')}` : ''} – zählt nicht mehr zum Soll.</Alert>}

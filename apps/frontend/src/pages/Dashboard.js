@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Grid,
@@ -28,6 +28,7 @@ import { CreditCard,
   AccountBalance,
   Campaign,
   Savings,
+  ChevronRight,
 } from "@mui/icons-material";
 import { useTheme, alpha } from "@mui/material/styles";
 import { useQuery } from "@tanstack/react-query";
@@ -35,6 +36,9 @@ import { format } from "date-fns";
 import api from "../services/api";
 import { API_ENDPOINTS } from "../config/api";
 import KPICard from '../components/common/KPICard';
+import MovementDialog from '../components/finance/MovementDialog';
+import { useAuth } from '../context/AuthContext';
+import { useOffline } from '../context/OfflineContext';
 
 /* -------------------------------- NavCard -------------------------------- */
 const NavCard = ({ title, icon: Icon, color, to }) => {
@@ -129,6 +133,9 @@ const money = (n) =>
 
 /* ------------------------------ Data fetches ------------------------------ */
 export default function Dashboard() {
+  const { can } = useAuth();
+  const [cashoutOpen, setCashoutOpen] = useState(false);
+  const { isOnline = true } = useOffline() || {};
   const theme = useTheme();
   const navigate = useNavigate();
 
@@ -278,7 +285,7 @@ export default function Dashboard() {
       <Typography variant="overline" color="text.secondary" fontWeight={800} sx={{ mb: 2, display: "block", letterSpacing: "1.2px" }}>
         Übersicht
       </Typography>
-      <Grid container spacing={{ xs: 1.5, sm: 3 }} sx={{ mb: { xs: 3, sm: 5 } }} alignItems="stretch">
+      <Grid container spacing={{ xs: 1.5, sm: 3 }} sx={{ mb: can("countCash") ? { xs: 1.5, sm: 3 } : { xs: 3, sm: 5 } }} alignItems="stretch">
         <Grid size={{ xs: 6, md: 3 }}>
           <KPICard
             title="Umsatz heute"
@@ -332,6 +339,42 @@ export default function Dashboard() {
         </Grid>
       </Grid>
 
+      {/* Selten gebraucht: schmale Karte unter der Übersicht statt Kachel im Schnellzugriff.
+          Blau wie alles, was zur Bank geht (Bank-Karte, „Zur Bank gebracht“). */}
+      {can("countCash") && (() => {
+        const c = theme.palette.info.main;
+        const isDark = theme.palette.mode === "dark";
+        return (
+          <Paper elevation={0} role="button" tabIndex={0} onClick={() => setCashoutOpen(true)}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setCashoutOpen(true)}
+            sx={{
+              position: "relative", overflow: "hidden", cursor: "pointer", mb: { xs: 3, sm: 5 }, opacity: isOnline ? 1 : 0.6,
+              borderRadius: { xs: 3, sm: 4 }, px: { xs: 1.5, sm: 3 }, py: { xs: 1.25, sm: 2 },
+              display: "flex", alignItems: "center", gap: { xs: 1.5, sm: 2 },
+              background: isDark
+                ? `linear-gradient(135deg, ${alpha(c, 0.15)} 0%, ${alpha(c, 0.05)} 100%)`
+                : `linear-gradient(135deg, ${c} 0%, ${theme.palette.info.dark} 100%)`,
+              border: isDark ? `1px solid ${alpha(c, 0.3)}` : "none",
+              color: isDark ? theme.palette.info.light : "white",
+              transition: "transform 0.2s, box-shadow 0.2s",
+              "&:hover": { transform: "translateY(-2px)", boxShadow: `0 12px 24px -10px ${alpha(c, isDark ? 0.2 : 0.5)}` },
+              "&:focus-visible": { outline: `2px solid ${c}`, outlineOffset: 2 },
+            }}>
+            <CreditCard sx={{ position: "absolute", right: { xs: -8, sm: 24 }, top: "50%", transform: "translateY(-50%) rotate(15deg)", fontSize: { xs: 64, sm: 96 }, opacity: 0.1, pointerEvents: "none" }} />
+            <Avatar sx={{ bgcolor: alpha(isDark ? c : "#fff", 0.2), color: "inherit", width: { xs: 36, sm: 44 }, height: { xs: 36, sm: 44 } }}>
+              <CreditCard />
+            </Avatar>
+            <Box sx={{ minWidth: 0, flex: 1, position: "relative" }}>
+              <Typography fontWeight={800} sx={{ fontSize: { xs: "0.95rem", sm: "1.05rem" }, lineHeight: 1.3 }}>Bargeld per Karte auszahlen</Typography>
+              <Typography variant="body2" sx={{ opacity: 0.85, lineHeight: 1.35 }}>
+                {isOnline ? 'Gast zahlt per Karte, bekommt den Betrag bar aus der Kasse' : 'Gerade nicht möglich: keine Verbindung zum Server'}
+              </Typography>
+            </Box>
+            <ChevronRight sx={{ position: "relative", opacity: 0.8 }} />
+          </Paper>
+        );
+      })()}
+      <MovementDialog type="CARD_CASHOUT" open={cashoutOpen} onClose={() => setCashoutOpen(false)} />
 
       {/* 3. Detailed Content Grid (Refined Columns) */}
       <Grid container spacing={3}>
