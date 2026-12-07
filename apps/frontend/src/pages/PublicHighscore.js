@@ -13,6 +13,7 @@ import useFullscreen from '../hooks/useFullscreen';
 import useWakeLock from '../hooks/useWakeLock';
 import { DISPLAY_ACCENT, DISPLAY_COLORS, DISPLAY_FONTS, FullscreenButton, ScreenProgress } from '../components/display/StageChrome';
 import { useNow, useRankChanges } from '../components/highscore/useRankChanges';
+import useHeldData from '../components/highscore/useHeldData';
 import useRotatingView from '../components/highscore/useRotatingView';
 import Board from '../components/highscore/Board';
 import TeamBoard from '../components/highscore/TeamBoard';
@@ -82,15 +83,16 @@ function StatusChip({ hs, lg }) {
 function Content() {
   const isMdUp = useMediaQuery(darkTheme.breakpoints.up('md'));
   const hs = useHighscoreLogic();
-  const { data } = hs;
   const display = useEffectiveDisplay(hs.display);
-  const marks = useRankChanges(data);
   const now = useNow(15000);
   const { view, rotating, cycle, seconds } = useRotatingView(display);
-  const { overlay, dismissOverlay, tickerEvents } = useClubscoreEvents(data.events, {
-    dayStart: data.period?.dayStart,
+  const { overlay, dismissOverlay, tickerEvents } = useClubscoreEvents(hs.data.events, {
+    dayStart: hs.data.period?.dayStart,
     enabled: !hs.loading && !!hs.lastUpdated,
   });
+  // während einer Einblendung den Stand davor zeigen, damit Aufleuchten/Gleiten danach sichtbar sind
+  const data = useHeldData(hs.data, overlay);
+  const marks = useRankChanges(data);
   const fs = useFullscreen({ alwaysAutoHide: true });
   useWakeLock();
 

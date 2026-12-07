@@ -1,10 +1,34 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { Box, Card, Chip, Stack, Typography, alpha } from '@mui/material';
 import GroupsIcon from '@mui/icons-material/Groups';
 import GroupBadge from '../customers/GroupBadge';
 import { scoreText } from './format';
 import { num } from '../../utils/format';
 import { DisplayHeading } from '../display/StageChrome';
+import { flashLayerSx } from './RankRow';
+import { FLASH_MS } from './useRankChanges';
+import useFlip from './useFlip';
+
+/**
+ * Welches Team hat gerade gekauft? Wie bei den Einzelzeilen nur, wenn sich genau eine Team-Summe ändert
+ * (ein Kauf/Storno); Sammeländerungen und ein neuer Zeitraum setzen nur die Basis. → { id, at } für FLASH_MS.
+ */
+function useTeamFlash(board) {
+  const prev = useRef(null);
+  const [flash, setFlash] = useState(null);
+  useEffect(() => {
+    const entries = board?.entries || [];
+    const before = prev.current;
+    prev.current = { startDate: board?.startDate || null, totals: new Map(entries.map((t) => [t.groupId, num(t.total)])) };
+    if (!before || before.startDate !== (board?.startDate || null)) return undefined;
+    const changed = entries.filter((t) => before.totals.get(t.groupId) !== num(t.total));
+    if (changed.length !== 1) return undefined;
+    setFlash({ id: changed[0].groupId, at: Date.now() });
+    const timer = setTimeout(() => setFlash(null), FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [board]);
+  return flash;
+}
 
 /** Kurzname für die Top-3-Zeile: „Rosa Tal“ → „Rosa T.“; Spitznamen (ein Wort) bleiben unverändert */
 const shortName = (name) => {
@@ -34,6 +58,9 @@ function TeamBoard({ title, subtitle, board, mode, size = 'md', fill = true, emp
   const max = Math.max(1, ...entries.map((e) => num(e.total)));
   const share = lg && fill; // TV: Höhe teilen
   const compact = share && entries.length > 6;
+  const flash = useTeamFlash(board);
+  const listRef = useRef(null);
+  useFlip(listRef, entries.map((t) => t.groupId)); // überholende Teams gleiten an ihren neuen Platz
 
   return (
     <Card variant="outlined" component="section" aria-label={title}
@@ -64,17 +91,20 @@ function TeamBoard({ title, subtitle, board, mode, size = 'md', fill = true, emp
             </Typography>
           </Box>
         ) : (
-          <Stack spacing={share ? 0 : lg ? 2.5 : 1.5} sx={{ flex: 1, minHeight: 0, overflowY: lg ? 'hidden' : 'auto', pr: lg ? 0 : 0.5 }} role="list">
+          <Stack ref={listRef} spacing={share ? 0 : lg ? 2.5 : 1.5} sx={{ flex: 1, minHeight: 0, overflowY: lg ? 'hidden' : 'auto', pr: lg ? 0 : 0.5 }} role="list">
             {entries.map((t, i) => {
               const color = t.color || '#1976d2';
               const pct = Math.max(4, (num(t.total) / max) * 100);
               const hasHeads = num(t.heads) > 0 && t.perHead !== null && t.perHead !== undefined;
               return (
-                <Stack key={t.groupId} direction="row" alignItems="center" spacing={lg ? 2 : 1.25} role="listitem"
-                  sx={share ? {
-                    flex: '1 1 0', minHeight: 0, maxHeight: 150, overflow: 'hidden',
-                    borderBottom: '1px solid rgba(255,255,255,0.06)', '&:last-of-type': { borderBottom: 'none' },
-                  } : undefined}
+                <Stack key={t.groupId} data-flip={t.groupId} direction="row" alignItems="center" spacing={lg ? 2 : 1.25} role="listitem"
+                  sx={{
+                    position: 'relative', borderRadius: 1,
+                    ...(share && {
+                      flex: '1 1 0', minHeight: 0, maxHeight: 150, overflow: 'hidden',
+                      borderBottom: '1px solid rgba(255,255,255,0.06)', '&:last-of-type': { borderBottom: 'none' },
+                    }),
+                  }}
                   aria-label={`${t.name}: ${scoreText(mode, t.total)}, pro Kopf ${hasHeads ? scoreText(mode, t.perHead) : 'keine Angabe'}`}>
                   <Typography sx={{ width: lg ? 36 : 20, textAlign: 'right', fontWeight: 900, color: 'text.secondary', fontSize: lg ? '1.6rem' : '0.95rem', flexShrink: 0 }}>
                     {t.rank ?? i + 1}
@@ -117,6 +147,8 @@ function TeamBoard({ title, subtitle, board, mode, size = 'md', fill = true, emp
                         sx={{ fontWeight: 800, height: lg ? 28 : 20, fontSize: lg ? '0.95rem' : '0.68rem', mt: 0.25 }} />
                     )}
                   </Box>
+                  {/* Leuchtebene als letztes Kind: Stack-Abstände (Margin) treffen sonst den Inhalt */}
+                  {flash?.id === t.groupId && <Box key={flash.at} aria-hidden sx={{ ...flashLayerSx, margin: '0 !important' }} />}
                 </Stack>
               );
             })}

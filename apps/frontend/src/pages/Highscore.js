@@ -14,6 +14,7 @@ import useHighscoreLogic, { HS_DISPLAY_PUT_URL } from '../hooks/useHighscoreLogi
 import useClubscoreEvents from '../hooks/useClubscoreEvents';
 import useFullscreen from '../hooks/useFullscreen';
 import { useNow, useRankChanges } from '../components/highscore/useRankChanges';
+import useHeldData from '../components/highscore/useHeldData';
 import useRotatingView from '../components/highscore/useRotatingView';
 import Board from '../components/highscore/Board';
 import TeamBoard from '../components/highscore/TeamBoard';
@@ -51,17 +52,19 @@ export default function Highscore() {
   const canEdit = can('editClubscore');
 
   const hs = useHighscoreLogic();
-  const { data, display, setDisplay } = hs;
-  const marks = useRankChanges(data);
+  const { data: liveData, display, setDisplay } = hs;
   const now = useNow(15000);
   const [localView, setLocalView] = useState(null); // null = wie die Bildschirme
   const shownView = localView ?? display.view;
   const viewDisplay = useMemo(() => ({ ...display, view: shownView }), [display, shownView]);
   const { view, rotating, cycle, seconds } = useRotatingView(viewDisplay);
-  const { overlay, dismissOverlay, tickerEvents } = useClubscoreEvents(data.events, {
-    dayStart: data.period?.dayStart,
+  const { overlay, dismissOverlay, tickerEvents } = useClubscoreEvents(liveData.events, {
+    dayStart: liveData.period?.dayStart,
     enabled: !hs.loading && !!hs.lastUpdated,
   });
+  // während einer Einblendung den Stand davor zeigen (wie auf dem TV); Dialoge arbeiten mit den Live-Daten
+  const data = useHeldData(liveData, overlay);
+  const marks = useRankChanges(data);
 
   const [dialog, setDialog] = useState(null); // 'goals' | 'display' | 'archive' | 'reset'
   const [menuOpen, setMenuOpen] = useState(false);
@@ -224,7 +227,7 @@ export default function Highscore() {
 
       <GoalOverlay event={overlay} onDone={dismissOverlay} />
 
-      <GoalsDialog open={dialog === 'goals'} onClose={closeDialog} goalsProgress={data.goals} canEdit={canEdit}
+      <GoalsDialog open={dialog === 'goals'} onClose={closeDialog} goalsProgress={liveData.goals} canEdit={canEdit}
         onSaved={(res) => {
           if (res && Array.isArray(res.goals)) hs.patchData({ goals: res });
           setSnack({ severity: 'success', msg: 'Tagesziele gespeichert.' });
@@ -237,7 +240,7 @@ export default function Highscore() {
         })} />
       <ArchiveDialog open={dialog === 'archive'} onClose={closeDialog} />
       {isAdmin && (
-        <ResetYearDialog open={dialog === 'reset'} onClose={closeDialog} yearlyEntries={data.yearly?.amount?.entries || []}
+        <ResetYearDialog open={dialog === 'reset'} onClose={closeDialog} yearlyEntries={liveData.yearly?.amount?.entries || []}
           period={period}
           onDone={(msg) => {
             setSnack({ severity: 'success', msg });
