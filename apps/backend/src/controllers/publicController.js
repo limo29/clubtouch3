@@ -1,5 +1,6 @@
 const prisma = require('../utils/prisma');
 const highscoreController = require('./highscoreController');
+const highscoreService = require('../services/highscoreService');
 
 /**
  * Gemeinsamer PIN für die öffentliche Guthaben-Abfrage (hängt z.B. an der Theke aus), damit nicht
@@ -10,6 +11,26 @@ const BALANCE_PIN = String(process.env.PUBLIC_BALANCE_PIN || '666');
 // Anzahl der Buchungen (Einkäufe, Aufladungen, Stornos zusammen), die die öffentliche Kontostand-Abfrage zeigt
 const HISTORY_LIMIT = 50;
 const MAX_PIN_FAILS = 10;
+
+/**
+ * Eigener Clubscore-Platz (nach Umsatz) für die Kontostand-Abfrage – auch jenseits der Top 20, die der
+ * Fernseher zeigt. { day, year } je { rank, score, gapToPrev, participants } oder null (noch nichts gekauft).
+ * Ausgeblendete Kunden und Fehler: null (der Kontostand kommt trotzdem).
+ */
+async function clubscoreStanding(customerId) {
+    try {
+        const [day, year] = await Promise.all([
+            highscoreService.getCustomerPosition(customerId, 'DAILY', 'AMOUNT'),
+            highscoreService.getCustomerPosition(customerId, 'YEARLY', 'AMOUNT'),
+        ]);
+        if (day?.hidden || year?.hidden) return null;
+        const pick = (p) => (p ? { rank: p.rank, score: p.score, gapToPrev: p.gapToPrev, participants: p.participants } : null);
+        return { day: pick(day), year: pick(year) };
+    } catch (err) {
+        console.error('Clubscore-Platz für Kontostand fehlgeschlagen:', err);
+        return null;
+    }
+}
 const PIN_WINDOW_MS = 15 * 60 * 1000;
 const pinFails = new Map();
 function isPinThrottled(ip) {
@@ -160,7 +181,8 @@ class PublicController {
             res.json({
                 name: customer.name,
                 balance: customer.balance,
-                history
+                history,
+                clubscore: await clubscoreStanding(customer.id)
             });
         } catch (error) {
             console.error(error);

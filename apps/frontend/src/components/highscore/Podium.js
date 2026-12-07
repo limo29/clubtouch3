@@ -2,7 +2,7 @@ import React, { memo } from 'react';
 import { Box, Stack, Typography, alpha, darken, keyframes } from '@mui/material';
 import { DISPLAY_FONTS } from '../display/StageChrome';
 import GroupBadge from '../customers/GroupBadge';
-import { RankChange } from './RankRow';
+import { RankChange, flashLayerSx } from './RankRow';
 import { displayName, scoreText } from './format';
 
 const slideUp = keyframes`
@@ -71,7 +71,9 @@ function PodiumItem({ entry, idx, baseHeight, mode, change, gap, lg }) {
         borderRadius: '10px 10px 0 0', borderTop: `${lg ? 6 : 4}px solid ${color}`,
         display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
       }}>
-        <Typography sx={{ fontFamily: DISPLAY_FONTS.headline, fontWeight: 400, lineHeight: 1,
+        {/* gerade gekauft: Sockel leuchtet wie die Zeilen kurz grün auf */}
+        {change?.flash && <Box key={change.flash} aria-hidden sx={{ ...flashLayerSx, borderRadius: 0, boxShadow: 'inset 0 0 0 3px #00e676' }} />}
+        <Typography sx={{ position: 'relative', fontFamily: DISPLAY_FONTS.headline, fontWeight: 400, lineHeight: 1,
           color: (t) => (t.palette.mode === 'dark' ? color : darken(color, 0.35)),
           fontSize: `${Math.max(16, Math.min(lg ? 96 : 52, Math.round(baseHeight * 0.85)))}px` }}>
           {entry.rank}

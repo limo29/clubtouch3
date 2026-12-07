@@ -7,9 +7,29 @@ import {
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import HistoryIcon from '@mui/icons-material/History';
+import TrophyIcon from '@mui/icons-material/EmojiEvents';
 import api from '../services/api';
 
 const money = (v) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(Number(v) || 0);
+
+/** Eigener Clubscore-Platz (nach Umsatz), auch jenseits der Top 20 des Fernsehers. */
+function StandingTile({ label, s }) {
+    const lines = !s
+        ? ['noch nicht dabei']
+        : [s.rank === 1 ? `vorne mit ${money(s.score)}` : money(s.score),
+            s.rank > 1 && s.gapToPrev ? `${money(s.gapToPrev)} bis Platz ${s.rank - 1}` : null].filter(Boolean);
+    return (
+        <Box sx={{ flex: 1, minWidth: 0, p: 1.5, borderRadius: 2, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
+            <Typography variant="caption" color="text.secondary">{label}</Typography>
+            <Typography sx={{ fontWeight: 800, fontSize: '1.25rem', lineHeight: 1.3, color: s?.rank === 1 ? 'warning.main' : 'text.primary' }}>
+                {s ? `Platz ${s.rank}` : '–'}
+            </Typography>
+            {lines.map((l) => (
+                <Typography key={l} color="text.secondary" sx={{ fontSize: '0.8rem', overflowWrap: 'anywhere' }}>{l}</Typography>
+            ))}
+        </Box>
+    );
+}
 
 // Der PIN ist für alle gleich; nach einer erfolgreichen Abfrage merkt sich das Gerät ihn
 const PIN_KEY = 'checkBalancePin';
@@ -111,6 +131,19 @@ export default function CheckBalance() {
                                 <Typography variant="h3" color={data.balance < 0 ? 'error.main' : 'success.main'} fontWeight="900" sx={{ mb: 3 }}>
                                     {money(data.balance)}
                                 </Typography>
+
+                                {data.clubscore && (
+                                    <Box sx={{ mb: 3 }}>
+                                        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+                                            <TrophyIcon color="action" />
+                                            <Typography variant="subtitle2" fontWeight="bold">Clubscore</Typography>
+                                        </Stack>
+                                        <Stack direction="row" spacing={1.5}>
+                                            <StandingTile label="Heute" s={data.clubscore.day} />
+                                            <StandingTile label="Dieses Jahr" s={data.clubscore.year} />
+                                        </Stack>
+                                    </Box>
+                                )}
 
                                 <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
                                     <HistoryIcon color="action" />

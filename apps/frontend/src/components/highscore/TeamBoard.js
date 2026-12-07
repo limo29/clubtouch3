@@ -101,18 +101,20 @@ function TeamBoard({ title, subtitle, board, mode, size = 'md', fill = true, emp
                       </Typography>
                     )}
                   </Box>
-                  {/* kompakt (viele Teams): einzeilig, Chip neben dem Wert; „Ø pro Kopf“ steht dann nur in der Unterzeile */}
-                  <Box sx={{ textAlign: 'right', flexShrink: 0, minWidth: lg ? 120 : 72,
-                    ...(compact && { display: 'flex', flexDirection: 'row-reverse', alignItems: 'center', gap: 1 }) }}>
+                  {/* kompakt (viele Teams): einzeilig; „Ø pro Kopf“ steht nur in der Unterzeile, der Ø-Sieger ist ein ★
+                      am Wert statt des breiten Chips – gleiche Spaltenbreite in allen Zeilen, damit die Balken vergleichbar bleiben */}
+                  <Box sx={{ textAlign: 'right', flexShrink: 0, minWidth: lg ? (compact ? 140 : 120) : 72 }}>
                     {!compact && (
                       <Typography sx={{ fontSize: lg ? '0.95rem' : '0.68rem', color: 'text.secondary', lineHeight: 1.2 }}>Ø pro Kopf</Typography>
                     )}
-                    <Typography sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', fontSize: lg ? '1.5rem' : '0.95rem' }}>
-                      {hasHeads ? scoreText(mode, t.perHead) : '–'}
+                    <Typography sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', fontSize: lg ? '1.5rem' : '0.95rem',
+                      ...(compact && t.perHeadRank === 1 && { color: 'warning.main' }) }}
+                      aria-label={compact && t.perHeadRank === 1 ? `Ø-Sieger: ${hasHeads ? scoreText(mode, t.perHead) : ''}` : undefined}>
+                      {compact && t.perHeadRank === 1 ? '★ ' : ''}{hasHeads ? scoreText(mode, t.perHead) : '–'}
                     </Typography>
-                    {t.perHeadRank === 1 && (
+                    {!compact && t.perHeadRank === 1 && (
                       <Chip size="small" label="Ø-Sieger" color="warning"
-                        sx={{ fontWeight: 800, height: lg ? 28 : 20, fontSize: lg ? '0.95rem' : '0.68rem', mt: compact ? 0 : 0.25 }} />
+                        sx={{ fontWeight: 800, height: lg ? 28 : 20, fontSize: lg ? '0.95rem' : '0.68rem', mt: 0.25 }} />
                     )}
                   </Box>
                 </Stack>

@@ -3,10 +3,21 @@ import { Box, Stack, Typography, alpha, keyframes } from '@mui/material';
 import GroupBadge from '../customers/GroupBadge';
 import { displayName, scoreText } from './format';
 
-const flashAnim = keyframes`
-  0% { background-color: rgba(255, 213, 79, 0.45); }
-  100% { background-color: transparent; }
+// Wer gerade gekauft hat, sieht seine Zeile aufleuchten: grün (Akzent der Anzeigen; Gelb heißt dort Warnung),
+// mit Kante links, klingt über FLASH_MS (6 s) aus. Liegt als eigene Ebene in der Zeile, damit die Zeile selbst
+// nicht neu aufgebaut wird (sonst bricht das Gleiten beim Umsortieren ab).
+export const flashAnim = keyframes`
+  0% { opacity: 1; }
+  60% { opacity: 0.7; }
+  100% { opacity: 0; }
 `;
+export const flashLayerSx = {
+  position: 'absolute', inset: 0, pointerEvents: 'none', borderRadius: 'inherit',
+  background: 'linear-gradient(90deg, rgba(0, 230, 118, 0.32) 0%, rgba(0, 230, 118, 0.10) 70%, rgba(0, 230, 118, 0.04) 100%)',
+  boxShadow: 'inset 4px 0 0 #00e676',
+  animation: `${flashAnim} 6s ease-out forwards`,
+  '@media (prefers-reduced-motion: reduce)': { animation: 'none', opacity: 0.6 },
+};
 
 /** Rangpfeil ▲n / ▼n / NEU */
 export function RankChange({ change, fontSize = '0.75rem' }) {
@@ -53,16 +64,16 @@ function RankRow({ entry, mode, change, gap, size = 'md', dense = false }) {
   const lg = size === 'lg';
   return (
     <Box
-      key={change?.flash || 'row'}
+      data-flip={entry.customerId}
       sx={{
+        position: 'relative',
         display: 'flex', alignItems: 'center', gap: lg ? 1.5 : 1,
         px: lg ? 2 : 1, py: lg ? 0 : 0.5, minHeight: 0, height: lg || dense ? '100%' : 'auto',
         ...(lg && { containerType: 'size' }),
         borderBottom: '1px solid', borderColor: lg ? 'rgba(255,255,255,0.06)' : 'divider', borderRadius: 1,
-        animation: change?.flash ? `${flashAnim} 2.5s ease-out` : 'none',
-        '@media (prefers-reduced-motion: reduce)': { animation: 'none', ...(change?.flash && { bgcolor: 'action.selected' }) },
       }}
     >
+      {change?.flash && <Box key={change.flash} aria-hidden sx={flashLayerSx} />}
       <Box sx={{
         width: lg ? LG.circle : 28, height: lg ? LG.circle : 28, flexShrink: 0, borderRadius: '50%', bgcolor: 'action.hover',
         display: 'flex', alignItems: 'center', justifyContent: 'center',

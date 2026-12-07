@@ -3,10 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 /**
  * Rangänderungen clientseitig: je Wertung Map customerId → { dir, n, isNew, rankAt, scoreAt }.
  * Vergleich mit dem vorherigen Stand; erster Stand und neuer Zeitraum (startDate) setzen nur die Basis.
- * Anzeige ~2 min (RANK_MARK_MS), Aufleuchten ~2,5 s (FLASH_MS), beides über die Zeitstempel.
+ * Anzeige ~2 min (RANK_MARK_MS), Aufleuchten ~6 s (FLASH_MS), beides über die Zeitstempel.
+ *
+ * Markiert wird nur, was nach einem einzelnen Kauf (oder Storno) aussieht: dabei ändert sich genau EIN Wert.
+ * Ändern sich mehrere auf einmal (Artikel zählt neu/nicht mehr, Kunde wieder eingeblendet, Nachholen nach einer
+ * Verbindungspause, Jahres-Reset), gilt der neue Stand nur als Basis – sonst stünde auf einen Schlag überall NEU/▲▼.
  */
 export const RANK_MARK_MS = 120000;
-export const FLASH_MS = 2500;
+export const FLASH_MS = 6000;
 
 const KEYS = [['daily', 'amount'], ['daily', 'count'], ['yearly', 'amount'], ['yearly', 'count']];
 
@@ -25,7 +29,14 @@ export function useRankChanges(data) {
       const prev = prevRef.current[key];
       const oldMarks = marksRef.current[key] || new Map();
       const map = new Map();
-      const samePeriod = prev && prev.startDate === (b?.startDate || null);
+      let samePeriod = prev && prev.startDate === (b?.startDate || null);
+      if (samePeriod) {
+        const changed = entries.filter((e) => {
+          const before = prev.byId.get(e.customerId);
+          return !before || Number(before.score) !== Number(e.score);
+        }).length;
+        if (changed > 1) samePeriod = false;
+      }
       entries.forEach((e) => {
         const id = e.customerId;
         const old = oldMarks.get(id);

@@ -55,7 +55,7 @@ export function FullscreenButton({ fs }) {
       <Box sx={{ position: 'fixed', top: 12, right: 12, zIndex: 1300 }}>
         <Tooltip title={fs.isFull ? 'Vollbild verlassen (Esc)' : 'Vollbild'}>
           <IconButton onClick={fs.toggle} aria-label={fs.isFull ? 'Vollbild verlassen' : 'Vollbild'}
-            sx={{ color: 'rgba(255,255,255,0.85)', bgcolor: 'rgba(0,0,0,0.55)', '&:hover': { bgcolor: 'rgba(0,0,0,0.75)' } }}>
+            sx={{ color: 'rgba(255,255,255,0.85)', bgcolor: 'rgba(0,0,0,0.85)', '&:hover': { bgcolor: '#000' } }}>
             {fs.isFull ? <FullscreenExitIcon /> : <FullscreenIcon />}
           </IconButton>
         </Tooltip>

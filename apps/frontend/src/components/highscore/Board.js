@@ -1,10 +1,11 @@
-import React, { memo } from 'react';
+import React, { memo, useRef } from 'react';
 import { Box, Card, Stack, Typography, alpha } from '@mui/material';
 import TrophyIcon from '@mui/icons-material/EmojiEvents';
 import Podium from './Podium';
 import RankRow from './RankRow';
 import { gapText, scoreText } from './format';
 import { markFor } from './useRankChanges';
+import useFlip from './useFlip';
 import { DisplayHeading } from '../display/StageChrome';
 
 const MAX = 20;
@@ -36,6 +37,8 @@ function Board({
   const gapFor = (e, i) => (e.rank >= 2 && e.rank <= 10 ? gapText(mode, e, prevRankOf(entries, i)) : null);
   const rowGap = (e, i) => (minimal ? null : gapFor(e, i));
   const leader = entries[0];
+  const listRef = useRef(null);
+  useFlip(listRef, rest.map((e) => e.customerId)); // Plätze 4–20 gleiten beim Überholen an ihren neuen Platz
 
   return (
     <Card variant="outlined" component="section" aria-label={title}
@@ -79,7 +82,7 @@ function Board({
                 gaps={entries.slice(0, 3).map((e, i) => gapFor(e, i))} />
             </Box>
             {fill ? (
-              <Box sx={{
+              <Box ref={listRef} sx={{
                 flex: 1, minHeight: 0, overflowY: lg ? 'hidden' : 'auto',
                 display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
                 gridTemplateRows: `repeat(${rows}, minmax(${minRow}px, 1fr))`, gridAutoFlow: 'column',
@@ -91,7 +94,7 @@ function Board({
                 ))}
               </Box>
             ) : (
-              <Stack>
+              <Stack ref={listRef}>
                 {rest.map((e, i) => (
                   <RankRow key={e.customerId} entry={e} mode={mode} size={size}
                     change={markFor(marks, marksKey, e.customerId, now)} gap={rowGap(e, i + 3)} />
